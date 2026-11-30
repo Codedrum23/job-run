@@ -297,3 +297,20 @@ def test_same_board_same_title_stays_distinct():
     assert len(db.q("SELECT id FROM jobs WHERE employer_norm=?", (scanner.norm_employer("Board Two"),))) == 2
     assert scanner._ingest(src, [RawJob("a", "Credit Analyst", "Board Two", "London", "https://b/a", "desc A"),
                                  RawJob("b", "Credit Analyst", "Board Two", "London", "https://b/b", "desc B")], m, []) == (0, 0)
+
+
+def test_function_classifier_and_front_office_cap():
+    from axiom.matching import classify_function
+    assert classify_function("Assistant Controller — CLO Products") == "middle"
+    assert classify_function("Credit Risk Manager") == "middle"
+    assert classify_function("Securitisation Structurer") == "front"
+    assert classify_function("Analyst, Private Debt Investments") == "front"
+    assert classify_function("Fund Accountant") == "back"
+    assert classify_function("Trading Systems Support Analyst") == "back"
+    m = matching.Matcher(cv.get_profile())
+    fo = m.score(_job("ABS Structuring Analyst", "Structure ABS warehouse facilities and waterfalls; loan tapes, CPR, CDR."), "investment_bank")
+    mo = m.score(_job("ABS Product Control Analyst", "Product control for ABS warehouse facilities and waterfalls; loan tapes."), "investment_bank")
+    assert fo["function"] == "front" and mo["function"] == "middle"
+    assert mo["score"] <= 50 < fo["score"]
+    ger = m.score(_job("Credit Analyst - German Speaking", "Credit analysis of SME loans."), "specialty_lender")
+    assert any("Language" in g["gap"] for g in ger["gaps"])

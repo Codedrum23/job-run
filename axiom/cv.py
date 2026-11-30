@@ -193,8 +193,8 @@ def parse_profile(text: str) -> dict:
         "seniority": {"value": seniority, "provenance": "inferred"},
         "domain_evidence": {"value": domain_strength, "provenance": "inferred"},
         "transferable_skills": {"value": _transferable(skills_detected, low), "provenance": "inferred"},
-        "career_objectives": {"value": "Analyst/Associate roles in securitisation, structured & private credit, "
-                                       "ABF and adjacent financing — London.", "provenance": "needs_confirmation"},
+        "career_objectives": {"value": "Front-office Analyst/Associate roles — buy-side (private credit, ABF, structured credit, "
+                                       "credit funds) and IB structuring / financing desks — London.", "provenance": "needs_confirmation"},
         "geography": {"value": "London", "provenance": "needs_confirmation"},
         "target_levels": {"value": ["Analyst", "Senior Analyst", "Associate"], "provenance": "needs_confirmation"},
         "work_authorisation": {"value": None, "provenance": "needs_confirmation"},

@@ -93,7 +93,8 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
             "scan_state": scanner.state(), "has_cv": bool(cv.primary_cv()), "thresholds": th,
             "ai_enabled": ai.enabled(), "schedule": {"enabled": db.get_setting("schedule_enabled", True),
                                                      "times": db.get_setting("scan_times", [])},
-            "top": db.q("SELECT id,employer,title,score,score_label,recommended_action,first_seen_at FROM jobs "
+            "top": db.q("SELECT id,employer,title,score,score_label,recommended_action,first_seen_at,"
+                        "json_extract(score_detail,'$.side') side, json_extract(score_detail,'$.function') function FROM jobs "
                         "WHERE status='active' AND dismissed=0 AND recommended_action!='Current employer' ORDER BY score DESC LIMIT 12"),
         }
 
@@ -104,7 +105,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
             raise HTTPException(400, "bad status")
         sql = ("SELECT j.id,j.employer,j.title,j.location,j.division,j.seniority,j.asset_class,j.salary,j.posted_at,"
                "j.first_seen_at,j.last_seen_at,j.status,j.score,j.score_label,j.recommended_action,j.adjacent,j.apply_url,"
-               "j.apply_is_direct,j.dismissed,j.primary_source,a.stage, a.id app_id, "
+               "j.apply_is_direct,j.dismissed,j.primary_source,a.stage, a.id app_id, j.score_detail, "
                "(SELECT count(*) FROM job_sources s WHERE s.job_id=j.id) n_sources "
                "FROM jobs j LEFT JOIN applications a ON a.job_id=j.id WHERE 1=1")
         p: list = []
@@ -113,7 +114,12 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         if not include_dismissed:
             sql += " AND j.dismissed=0"
         sql += " ORDER BY j.score DESC, j.first_seen_at DESC LIMIT 5000"
-        return db.q(sql, tuple(p))
+        rows = db.q(sql, tuple(p))
+        for r in rows:
+            d = json.loads(r.pop("score_detail") or "{}")
+            r["function"] = d.get("function", "unclear")
+            r["side"] = d.get("side", "Other")
+        return rows
 
     @app.get("/api/jobs/{job_id}")
     def job(job_id: int):
@@ -394,6 +400,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
                 "schedule_enabled": db.get_setting("schedule_enabled"), "locations": db.get_setting("locations"),
                 "include_uk_remote": db.get_setting("include_uk_remote"), "stale_days": db.get_setting("stale_days"),
                 "discovery_queries": db.get_setting("discovery_queries"), "secrets": config.secret_status(),
+                "function_focus": db.get_setting("function_focus", "front_office"),
                 "adapters": sorted(ADAPTERS)}
 
     class SettingsReq(BaseModel):
@@ -404,6 +411,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         include_uk_remote: bool | None = None
         stale_days: int | None = Field(default=None, ge=1, le=90)
         discovery_queries: list[str] | None = Field(default=None, max_length=80)
+        function_focus: Literal["front_office", "any"] | None = None
 
     @app.put("/api/settings")
     def put_settings(req: SettingsReq):
@@ -420,6 +428,9 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         for k in ("schedule_enabled", "include_uk_remote", "stale_days"):
             if getattr(req, k) is not None:
                 db.set_setting(k, getattr(req, k))
+        if req.function_focus is not None:
+            db.set_setting("function_focus", req.function_focus)
+            scanner.rescore_all()
         if req.locations is not None:
             db.set_setting("locations", [l.strip().lower()[:60] for l in req.locations if l.strip()])
         if req.discovery_queries is not None:
@@ -466,12 +477,13 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
 def _defaults():
     from .taxonomy import DEFAULT_QUERIES
     for k, v in {"scan_times": ["07:30", "13:30"], "schedule_enabled": True, "locations": ["london"],
-                 "include_uk_remote": True, "stale_days": 10, "discovery_queries": DEFAULT_QUERIES}.items():
+                 "include_uk_remote": True, "stale_days": 10, "discovery_queries": DEFAULT_QUERIES,
+                 "function_focus": "front_office"}.items():
         if db.get_setting(k) is None:
             db.set_setting(k, v)
 
 
 LOGIN_HTML = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Axiom Careers — Sign in</title><link rel=stylesheet href=/static/app.css></head>
-<body class=login><form method=post action=/login class=loginbox><div class=brand>AXIOM<span>CAREERS</span></div>
+<body class=login><form method=post action=/login class=loginbox><div class=brand>Axiom<span>Careers</span></div>
 <!--err--><input type=password name=password placeholder=Password autofocus required><button>Sign in</button></form></body></html>"""

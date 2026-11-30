@@ -1,12 +1,13 @@
 """Explainable, deterministic compatibility scoring (0-100).
 
 Components (weights sum to 100):
-  domain        30  asset class / business alignment to CV evidence
-  seniority     20  title level + stated years vs candidate's full-time experience
-  technical     15  skills the JD asks for that the CV evidences
+  domain        25  asset class / business alignment to CV evidence
+  function      15  front office (structuring, investing, origination, financing) vs middle/back office
+  seniority     18  title level + stated years vs candidate's full-time experience
+  technical     12  skills the JD asks for that the CV evidences
   transactions  15  JD deal/structure vocabulary that matches CV deal experience
-  eligibility   10  hard requirements (languages, clearances, charters) — deductions
-  strategic     10  employer category value for the stated career path
+  eligibility    5  hard requirements (languages, clearances, charters) — deductions
+  strategic     10  employer value for a buy-side / IB-structuring path
 The score is a relative suitability indicator, not a probability of an offer.
 """
 from __future__ import annotations
@@ -14,9 +15,10 @@ from __future__ import annotations
 import re
 
 from . import db
-from .taxonomy import CATEGORY_VALUE, DOMAINS, ELIGIBILITY, OFF_UNIVERSE_TITLE, SENIORITY, SKILLS
+from .taxonomy import (BACK_OFFICE, CATEGORY_VALUE, DOMAINS, ELIGIBILITY, FRONT_OFFICE_STRONG, FUNCTION_FIT,
+                       FUNCTION_LABEL, MIDDLE_OFFICE, OFF_UNIVERSE_TITLE, SENIORITY, SIDE, SKILLS)
 
-WEIGHTS = dict(domain=30, seniority=20, technical=15, transactions=15, eligibility=10, strategic=10)
+WEIGHTS = dict(domain=25, function=15, seniority=18, technical=12, transactions=15, eligibility=5, strategic=10)
 DEFAULT_THRESHOLDS = {"exceptional": 90, "strong": 75, "credible": 60, "stretch": 40}
 
 DEAL_TERMS = {
@@ -73,6 +75,28 @@ def detect_seniority(title: str) -> tuple[str | None, str | None, float]:
         if any(re.search(p, t) for p in pats):
             return key, label, fit
     return None, None, 0.65
+
+
+def classify_function(title: str, department: str = "") -> str:
+    t = f" {title.lower()} "
+    d = f" {(department or '').lower()} "
+    strong = any(k in t for k in FRONT_OFFICE_STRONG)
+    if any(k in t for k in BACK_OFFICE):
+        return "back"
+    if any(k in t for k in MIDDLE_OFFICE):
+        # e.g. "Assistant Controller — CLO Products": the control term wins; product name is not the function.
+        return "middle"
+    if strong:
+        return "front"
+    if re.search(r"\b(quant(itative)? (research|analyst|strategist)|research analyst)", t):
+        return "front_adjacent"
+    if any(k in d for k in FRONT_OFFICE_STRONG) and not any(k in d for k in MIDDLE_OFFICE + BACK_OFFICE):
+        return "front"
+    if any(k in d for k in MIDDLE_OFFICE):
+        return "middle"
+    if any(k in d for k in BACK_OFFICE):
+        return "back"
+    return "unclear"
 
 
 def years_required(text: str) -> tuple[int | None, str | None]:
@@ -178,10 +202,15 @@ class Matcher:
             elig_flags.append({"label": label, "evidence": snippet, "material": True, "note": "Not evidenced on your CV"})
         eligibility_val = max(0.0, 1 - 0.6 * material)
 
+        # --- function (front / middle / back office) -----------------------
+        fclass = classify_function(title, job.get("department") or "")
+        function_val = FUNCTION_FIT[fclass]
+        focus = db.get_setting("function_focus", "front_office")
+
         # --- strategic ---------------------------------------------------
         strat_val = CATEGORY_VALUE.get(category or "other", 0.5) * (0.4 + 0.6 * domain_val)
 
-        comps = dict(domain=domain_val, seniority=seniority_val, technical=technical_val,
+        comps = dict(domain=domain_val, function=function_val, seniority=seniority_val, technical=technical_val,
                      transactions=trans_val, eligibility=eligibility_val, strategic=strat_val)
         raw = sum(WEIGHTS[k] * v for k, v in comps.items())
         caps = []
@@ -189,6 +218,14 @@ class Matcher:
             raw = min(raw, 25); caps.append("Role is outside the finance search universe (title signals non-finance function)")
         if skey == "intern":
             raw = min(raw, 35); caps.append("Internship / placement — below your level")
+        credit_presence = max(dom_scores[k] for k in ("securitisation", "structured_credit", "abf_private_credit",
+                                                       "dcm_financing", "real_assets_debt", "credit_research", "fixed_income_pm"))
+        if credit_presence < 0.25 and not off_universe:
+            raw = min(raw, 58)
+            caps.append("Little credit / structured-finance content — off the buy-side credit & IB structuring target")
+        if focus == "front_office" and fclass in ("middle", "back") and not off_universe:
+            raw = min(raw, 50 if fclass == "middle" else 35)
+            caps.append(f"{FUNCTION_LABEL[fclass]} role — outside your front-office target (buy-side / IB structuring)")
         if skey == "vp":
             raw = min(raw, 58); caps.append(f"{slabel} — typically 5+ years; stretch at your level")
         if skey in ("md", "director"):
@@ -203,6 +240,8 @@ class Matcher:
         why, gaps = [], []
         if primary:
             why.append(f"{DOMAINS[primary]['label']} role — {'core' if self.affinity(primary) >= 0.85 else 'adjacent'} to your ABS / structured funding experience")
+        if fclass == "front":
+            why.append(f"Front-office seat{' on the buy-side' if SIDE.get(category or '') == 'Buy-side' else ' in IB / sell-side' if SIDE.get(category or '') == 'Sell-side' else ''}")
         if deal_match:
             why.append("Deal vocabulary you have done hands-on: " + ", ".join(deal_match[:8]))
         if have:
@@ -243,6 +282,7 @@ class Matcher:
             "score": score, "label": label_for(score, self.th), "action": action,
             "components": {k: round(v * WEIGHTS[k], 1) for k, v in comps.items()},
             "primary_domain": DOMAINS[primary]["label"] if primary else None,
+            "function": fclass, "function_label": FUNCTION_LABEL[fclass], "side": SIDE.get(category or "", "Other"),
             "adjacent": bool(primary and self.affinity(primary) < 0.85 and score >= self.th["credible"]),
             "seniority": slabel, "years_required": ytext, "why": why, "gaps": gaps,
             "material_gaps": material_gaps, "evidence": evidence,

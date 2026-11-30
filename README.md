@@ -1,6 +1,6 @@
 # Axiom Careers
 
-Personal recruitment intelligence & execution terminal. Discovers London vacancies from employer job boards,
+Personal recruitment intelligence & execution workspace. Light, minimal "liquid glass" UI (dark mode via Appearance / `t`). Discovers London vacancies from employer job boards,
 scores them against your CV with an explainable engine, tracks your pipeline, and prepares approval-gated
 application packages. Runs locally on your Mac. No paid services required.
 
@@ -68,16 +68,22 @@ for vacancies not seen before.
 
 ### Matching engine
 
+Target: **front-office buy-side (private credit, ABF, structured credit, credit funds) and IB structuring / financing desks.**
+
 | Component | Weight | What it measures |
 |---|---|---|
-| Domain | 30 | Asset class / business alignment vs CV evidence (securitisation, structured credit, ABF/private credit, DCM, CRE/infra debt, credit research, treasury, quant, FI…) |
-| Seniority | 20 | Title level + stated years vs your full-time experience |
-| Technical | 15 | Skills requested that your CV evidences |
+| Domain | 25 | Asset class / business alignment vs CV evidence (securitisation, structured credit, ABF/private credit, DCM & financing desks, CRE/infra debt, FI investing…) |
+| Function | 15 | Front office (structuring, investing, origination, financing, trading) vs middle office (risk, control, valuations, treasury) vs back office |
+| Seniority | 18 | Title level + stated years vs your full-time experience |
+| Technical | 12 | Skills requested that your CV evidences |
 | Transactions | 15 | Deal vocabulary (waterfalls, warehouses, rating agencies, CPR/CDR, triggers…) you've done hands-on |
-| Eligibility | 10 | Hard requirements (languages, clearance, qualifications) — deductions |
-| Strategic | 10 | Employer category value for an ABS/credit career path |
+| Eligibility | 5 | Hard requirements (languages, clearance, qualifications) — deductions |
+| Strategic | 10 | Employer value for the path: credit funds & IB 1.0 › asset managers › hedge funds › advisory › lenders › agencies › prop/fintech |
 
-Caps: non-finance function ≤25, intern ≤35, VP ≤58, Director/MD ≤30. Bands (editable in Settings):
+Caps: middle office ≤50 and back office ≤35 (when Role focus = front office; switch in Settings), little credit /
+structured content ≤58, non-finance ≤25, intern ≤35, VP ≤58, Director/MD ≤30. Every vacancy is tagged with
+**Side** (Buy-side / Sell-side / Lender / Prop trading / Agency / Fintech) and **Function**; Radar defaults to
+"Front office only". Bands (editable in Settings):
 90+ Exceptional · 75 Strong · 60 Credible · 40 Stretch · <40 Low. Stretch roles are never hidden.
 "Adjacent" flags credible roles outside your core domain — the discovery engine for roles you hadn't considered.
 **Score = relative suitability indicator, not offer probability.**
@@ -88,17 +94,19 @@ Edit `axiom/taxonomy.py` to tune domains/skills, then `./run.sh rescore`.
 
 ## Sources
 
-**Automated (verified live 30 Nov 2026):** 43 boards via official public job APIs.
+**Automated (verified live 30 Nov 2026):** 58 boards via official public job APIs (~735 London roles per scan).
 
 | Type | Employers |
 |---|---|
-| Greenhouse | Man Group, Point72, Schonfeld, Squarepoint, AQR, Winton, ExodusPoint, Magnetar, Jane Street, Tower Research, Jump, IMC, Flow Traders, XTX, Virtu, Mako, HPS, General Atlantic, Rothesay, Monzo, Pagaya, Affirm, Ebury, GoCardless, Stripe, Coinbase, Ripple, B2C2, Flowdesk, dv01, Numerix, Carta, Nasdaq, Lincoln International |
-| Ashby | Lendable, Zilch, Ramp, Plaid, 9fin |
+| Greenhouse — credit / private markets | HPS, Redding Ridge (CLO), TPG (incl. ABF), EQT, StepStone (Private Debt), Lexington, Arini, Aksia, General Atlantic |
+| Greenhouse — other | Man Group, Point72, Schonfeld, Squarepoint, AQR, Winton, ExodusPoint, Magnetar, Jane Street, Tower Research, Jump, IMC, Flow Traders, XTX, Virtu, Mako, HPS, General Atlantic, Rothesay, Monzo, Pagaya, Affirm, Ebury, GoCardless, Stripe, Coinbase, Ripple, B2C2, Flowdesk, dv01, Numerix, Carta, Nasdaq, Lincoln International |
+| Ashby | Pemberton, Funding Circle, OakNorth, Wayflyer, Abound, Lendable, Zilch, Moneybox, Ramp, Plaid, 9fin |
+| Greenhouse — lenders | Liberis, Capital on Tap |
 | Lever | Zopa |
 | Workday (public careers JSON) | BlackRock, PIMCO, Morgan Stanley |
 | Aggregator APIs (free key) | Reed.co.uk, Adzuna UK — keyword queries editable in Settings |
 
-**Manual sweep (109):** GS, JPM, Barclays, HSBC, Citi, DB, BNP, SocGen, UBS, Nomura, Mizuho, MUFG, SMBC, BofA,
+**Manual sweep (106 active):** GS, JPM, Barclays, HSBC, Citi, DB, BNP, SocGen, UBS, Nomura, Mizuho, MUFG, SMBC, BofA,
 NatWest, Lloyds, Santander, Lazard, Rothschild, Evercore, PJT, Big 4 debt advisory, Moody's, S&P, Fitch, KBRA,
 DBRS, Scope, Intex, Blackstone, Apollo, KKR, Carlyle, Ares, Oaktree, Sixth Street, Blue Owl, Fortress,
 Castlelake, ICG, Hayfin, Arcmont, Pemberton, TwentyFour, M&G, L&G, Pollen Street, OakNorth, Shawbrook,

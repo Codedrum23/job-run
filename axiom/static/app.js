@@ -66,7 +66,7 @@ function stagePill(s) {
   return h("span", { class: "pill " + cls }, STAGE_LABEL[s] || s);
 }
 function statusPill(s) {
-  const m = { ok: ["ok", "OK"], error: ["err", "FAILING"], not_configured: ["warn", "NEEDS KEY"], never_scanned: ["", "NOT YET SCANNED"], manual_only: ["info", "MANUAL"] };
+  const m = { ok: ["ok", "Operational"], error: ["err", "Failing"], not_configured: ["warn", "Needs key"], never_scanned: ["", "Not yet scanned"], manual_only: ["info", "Manual"] };
   const [c, l] = m[s] || ["", s];
   return h("span", { class: "pill " + c }, l);
 }
@@ -76,7 +76,7 @@ const _origH = h;
 // ---------- state -----------------------------------------------------------
 const S = {
   view: "command", jobs: [], filtered: [], sel: -1, sort: { k: "score", d: -1 },
-  f: { q: "", min: Number(localGet("minScore", 40)), label: "", action: "", status: "active", newOnly: false, adjOnly: false, hideCur: true, dismissed: false },
+  f: { q: "", min: Number(localGet("minScore", 40)), label: "", action: "", status: "active", newOnly: false, adjOnly: false, hideCur: true, dismissed: false, front: localGet("frontOnly", true), side: "" },
   overview: null, panelJob: null,
 };
 function localGet(k, d) { try { const v = localStorage.getItem("axiom." + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
@@ -112,7 +112,7 @@ function pollScan() {
   clearInterval(scanPoll);
   const tick = guard(async () => {
     const s = await api("/api/scan/state");
-    $("#scanstate").textContent = s.running ? "SCANNING · " + (s.progress || "") : "";
+    $("#scanstate").textContent = s.running ? "Scanning · " + (s.progress || "") : "";
     $("#scanbtn").disabled = s.running;
     if (!s.running) { clearInterval(scanPoll); refreshFooter(); if (["command", "radar", "sources"].includes(S.view)) { S.jobs = []; VIEWS[S.view](); } }
   });
@@ -120,8 +120,8 @@ function pollScan() {
 }
 const refreshFooter = guard(async () => {
   const o = await api("/api/overview"); S.overview = o;
-  $("#ft-scan").textContent = "LAST SCAN " + (o.last_success ? ago(o.last_success) : "never");
-  $("#ft-src").textContent = `SOURCES ${o.sources_ok} OK · ${o.sources_failed} FAILING · ${o.sources_manual} MANUAL`;
+  $("#ft-scan").textContent = "Last scan " + (o.last_success ? ago(o.last_success) : "never");
+  $("#ft-src").textContent = `Sources ${o.sources_ok} operational · ${o.sources_failed} failing · ${o.sources_manual} manual`;
   if (o.scan_state.running) pollScan();
 });
 
@@ -156,19 +156,19 @@ VIEWS.command = guard(async () => {
       h("div", { class: "sec" },
         h("div", { class: "sec-h" }, "Top opportunities", h("span", { class: "sub" }, "active · highest compatibility")),
         o.top.length ? h("table", { class: "t" },
-          h("thead", null, h("tr", null, h("th", null, "Score"), h("th", null, "Employer"), h("th", null, "Position"), h("th", null, "Action"), h("th", null, "Found"))),
+          h("thead", null, h("tr", null, h("th", null, "Score"), h("th", null, "Employer"), h("th", null, "Position"), h("th", null, "Side"), h("th", null, "Action"))),
           h("tbody", null, o.top.map(j => h("tr", { onclick: () => openJob(j.id) },
             h("td", null, scoreCell(j.score, j.score_label)), h("td", { class: "emp" }, j.employer), h("td", null, j.title),
-            h("td", { class: actCls(j.recommended_action) }, j.recommended_action), h("td", { class: "num muted" }, fmtDate(j.first_seen_at))))))
+            h("td", { class: "muted" }, j.side || "—"), h("td", { class: actCls(j.recommended_action) }, j.recommended_action)))))
           : h("div", { class: "empty" }, "No vacancies yet — run a scan.")),
       h("div", { class: "sec" },
         h("div", { class: "sec-h" }, "Daily summary", h("span", { class: "sub" }, o.last_scan ? `run #${o.last_scan.id} · ${o.last_scan.trigger} · ${ago(o.last_scan.finished_at)}` : "")),
         sum ? h("div", null,
           h("dl", { class: "kv" },
-            h("dt", null, "NEW"), h("dd", { class: "num" }, String(sum.new)),
-            h("dt", null, "UPDATED"), h("dd", { class: "num" }, String(sum.updated)),
-            h("dt", null, "CLOSED"), h("dd", { class: "num" }, String(sum.closed)),
-            h("dt", null, "SOURCES OK / FAILED"), h("dd", { class: "num" }, `${sum.ok} / `, h("span", { class: sum.failed ? "neg" : "" }, String(sum.failed)))),
+            h("dt", null, "New"), h("dd", { class: "num" }, String(sum.new)),
+            h("dt", null, "Updated"), h("dd", { class: "num" }, String(sum.updated)),
+            h("dt", null, "Closed"), h("dd", { class: "num" }, String(sum.closed)),
+            h("dt", null, "Sources OK / failed"), h("dd", { class: "num" }, `${sum.ok} / `, h("span", { class: sum.failed ? "neg" : "" }, String(sum.failed)))),
           sum.top_new?.length ? h("div", { class: "sec-h", style: "margin-top:10px" }, "Best new this scan") : null,
           sum.top_new?.length ? h("table", { class: "t" }, h("tbody", null, sum.top_new.map(j => h("tr", { onclick: () => openJob(j.id) },
             h("td", null, scoreCell(j.score, j.score_label)), h("td", { class: "emp" }, j.employer), h("td", null, j.title))))) : null)
@@ -186,9 +186,11 @@ function setRadarPreset(p) {
 
 // ---------- OPPORTUNITY RADAR -----------------------------------------------
 const COLS = [
-  ["score", "Fit"], ["employer", "Employer"], ["title", "Position"], ["division", "Division"], ["location", "Location"],
-  ["first_seen_at", "Discovered"], ["posted_at", "Posted"], ["stage", "Application"], ["recommended_action", "Action"], ["apply_url", ""],
+  ["score", "Fit"], ["employer", "Employer"], ["title", "Position"], ["side", "Side"], ["function", "Function"], ["location", "Location"],
+  ["first_seen_at", "Discovered"], ["stage", "Application"], ["recommended_action", "Action"], ["apply_url", ""],
 ];
+const FN = { front: "Front office", front_adjacent: "FO-adjacent", middle: "Middle office", back: "Back office", unclear: "—" };
+const SIDES = ["Buy-side", "Sell-side", "Lender", "Prop trading", "Agency", "Fintech", "Data / tech", "Other"];
 VIEWS.radar = guard(async () => {
   if (!S.jobs.length || S._jobsStatus !== S.f.status || S._jobsDis !== S.f.dismissed) {
     S.jobs = await api(`/api/jobs?status=${S.f.status}&include_dismissed=${S.f.dismissed}`);
@@ -201,10 +203,12 @@ VIEWS.radar = guard(async () => {
   const chk = (k, l) => h("label", { class: "chk" }, h("input", { type: "checkbox", checked: f[k], onchange: e => { f[k] = e.target.checked; (k === "dismissed" ? VIEWS.radar : renderTable)(); } }), l);
   mount(
     h("div", { class: "filters" }, search,
-      h("span", { class: "muted mono" }, "MIN"), min,
+      h("span", { class: "muted" }, "Min score"), min,
       sel(f.label, [["", "All bands"], ["Exceptional", "Exceptional"], ["Strong", "Strong"], ["Credible", "Credible"], ["Stretch", "Stretch"], ["Low", "Low"]], v => { f.label = v; renderTable(); }),
       sel(f.action, [["", "All actions"], ["Apply now", "Apply now"], ["Apply — tailor", "Apply — tailor"], ["Stretch — review", "Stretch"], ["Skip", "Skip"]], v => { f.action = v; renderTable(); }),
       sel(f.status, [["active", "Active"], ["stale", "Stale"], ["closed", "Closed"], ["all", "All statuses"]], v => { f.status = v; VIEWS.radar(); }),
+      sel(f.side, [["", "All sides"], ...SIDES.map(x => [x, x])], v => { f.side = v; renderTable(); }),
+      h("label", { class: "chk" }, h("input", { type: "checkbox", checked: f.front, onchange: e => { f.front = e.target.checked; localSet("frontOnly", f.front); renderTable(); } }), "Front office only"),
       chk("newOnly", "New today"), chk("adjOnly", "Adjacent only"), chk("hideCur", "Hide current employer"), chk("dismissed", "Show dismissed"),
       h("span", { class: "count", id: "count" })),
     h("div", { class: "tablewrap", id: "tw" }, h("table", { class: "t", id: "jt" },
@@ -221,6 +225,8 @@ function renderTable() {
     if (f.action && j.recommended_action !== f.action) return false;
     if (f.newOnly && !(j.first_seen_at || "").startsWith(t)) return false;
     if (f.adjOnly && !j.adjacent) return false;
+    if (f.front && !["front", "front_adjacent"].includes(j.function)) return false;
+    if (f.side && j.side !== f.side) return false;
     if (f.hideCur && j.recommended_action === "Current employer") return false;
     if (terms.length) { const hay = `${j.employer} ${j.title} ${j.division || ""} ${j.asset_class || ""} ${j.location || ""} ${j.seniority || ""}`.toLowerCase(); if (!terms.every(w => hay.includes(w))) return false; }
     return true;
@@ -231,11 +237,11 @@ function renderTable() {
   const rows = S.filtered.slice(0, 1500).map((j, i) => h("tr", { "data-i": i, class: (j.dismissed ? "dim " : "") + (i === S.sel ? "sel" : ""), onclick: () => { S.sel = i; markSel(); openJob(j.id); } },
     h("td", null, scoreCell(j.score, j.score_label)),
     h("td", { class: "emp", title: j.employer }, j.employer),
-    h("td", { title: j.title }, j.title, j.adjacent ? h("span", { class: "pill adj", style: "margin-left:6px" }, "ADJ") : null, (j.first_seen_at || "").startsWith(t) ? h("span", { class: "pill acc", style: "margin-left:6px" }, "NEW") : null),
-    h("td", { class: "muted", title: j.division || "" }, j.division || "—"),
+    h("td", { title: j.title }, j.title, j.adjacent ? h("span", { class: "pill adj", style: "margin-left:6px" }, "Adjacent") : null, (j.first_seen_at || "").startsWith(t) ? h("span", { class: "pill acc", style: "margin-left:6px" }, "New") : null),
+    h("td", { class: "muted" }, j.side || "—"),
+    h("td", null, h("span", { class: "fo fo-" + (j.function || "unclear") }, FN[j.function] || "—")),
     h("td", { class: "muted", title: j.location || "" }, (j.location || "").split("|")[0].slice(0, 32)),
     h("td", { class: "num muted" }, fmtDate(j.first_seen_at)),
-    h("td", { class: "num muted" }, fmtDate(j.posted_at)),
     h("td", null, stagePill(j.stage)),
     h("td", { class: actCls(j.recommended_action) }, j.recommended_action || "—"),
     h("td", { onclick: e => e.stopPropagation() }, ext(j.apply_url, j.apply_is_direct ? "Apply ↗" : "Listing ↗"))));
@@ -252,19 +258,19 @@ function closePanel() { $("#panel").classList.remove("open"); S.panelJob = null;
 const openJob = guard(async id => {
   const j = await api(`/api/jobs/${id}`); S.panelJob = j;
   const d = j.score_detail || {};
-  const W = { domain: 30, seniority: 20, technical: 15, transactions: 15, eligibility: 10, strategic: 10 };
+  const W = { domain: 25, function: 15, seniority: 18, technical: 12, transactions: 15, eligibility: 5, strategic: 10 };
   const app = j.application;
   const p = $("#panel");
   p.replaceChildren(
     h("div", { class: "ph" },
       h("button", { class: "btn ghost x", onclick: closePanel, title: "Esc" }, "✕"),
       h("h2", null, j.title),
-      h("div", { class: "meta" }, h("b", null, j.employer), " · ", j.location || "—", " · ", j.status.toUpperCase()),
+      h("div", { class: "meta" }, h("b", null, j.employer), " · ", j.location || "—", " · ", j.status),
       h("div", { class: "row", style: "margin-top:8px" },
-        scoreCell(j.score, j.score_label), h("span", { class: "pill s-" + j.score_label }, (j.score_label || "").toUpperCase()),
+        scoreCell(j.score, j.score_label), h("span", { class: "pill s-" + j.score_label }, j.score_label || ""), d.function ? h("span", { class: "pill " + (d.function === "front" ? "ok" : d.function === "middle" ? "warn" : "") }, d.function_label) : null, d.side ? h("span", { class: "pill" }, d.side) : null,
         h("span", { class: actCls(j.recommended_action) }, j.recommended_action),
-        d.material_gaps ? h("span", { class: "pill err" }, "MATERIAL GAP") : null,
-        j.adjacent ? h("span", { class: "pill adj" }, "ADJACENT") : null,
+        d.material_gaps ? h("span", { class: "pill err" }, "Material gap") : null,
+        j.adjacent ? h("span", { class: "pill adj" }, "Adjacent") : null,
         h("span", { class: "grow" }),
         safeUrl(j.apply_url) ? h("a", { class: "btn pri", href: j.apply_url, target: "_blank", rel: "noopener noreferrer" }, j.apply_is_direct ? "Open application ↗" : "Open listing ↗") : null,
         app ? stagePill(app.stage) : h("button", { class: "btn", onclick: guard(async () => { await api(`/api/jobs/${id}/shortlist`, { method: "POST" }); toast("Shortlisted"); S.jobs = []; openJob(id); }) }, "Shortlist (s)"),
@@ -274,24 +280,26 @@ const openJob = guard(async id => {
       h("div", { class: "notice info" }, h("b", null, "Recommendation: "), d.recommendation || "—", h("div", { class: "muted", style: "margin-top:3px" }, "Score is a relative suitability indicator, not a probability of an offer.")),
       h("div", { class: "cols" },
         h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Score build"),
-          Object.entries(d.components || {}).map(([k, v]) => h("div", { class: "comp" }, h("span", null, k.toUpperCase()), h("span", { class: "cb" }, h("i", { style: `width:${(100 * v / W[k]).toFixed(0)}%` })), h("span", { class: "num" }, `${v}/${W[k]}`)))),
+          Object.entries(d.components || {}).map(([k, v]) => h("div", { class: "comp" }, h("span", null, k[0].toUpperCase() + k.slice(1)), h("span", { class: "cb" }, h("i", { style: `width:${(100 * v / W[k]).toFixed(0)}%` })), h("span", { class: "num" }, `${v}/${W[k]}`)))),
         h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Vacancy data"),
           h("dl", { class: "kv" },
-            h("dt", null, "DOMAIN"), h("dd", null, d.primary_domain || "—"),
-            h("dt", null, "SENIORITY"), h("dd", null, j.seniority || "Not stated"),
-            h("dt", null, "EXPERIENCE ASK"), h("dd", null, j.experience_req || "Not stated"),
-            h("dt", null, "ASSET CLASS"), h("dd", null, j.asset_class || "—"),
-            h("dt", null, "DIVISION"), h("dd", null, j.division || "—"),
-            h("dt", null, "SALARY"), h("dd", null, j.salary || "Not disclosed"),
-            h("dt", null, "PUBLISHED"), h("dd", { class: "num" }, j.posted_at || "Not stated by source"),
-            h("dt", null, "FIRST DISCOVERED"), h("dd", { class: "num" }, fmtDate(j.first_seen_at)),
-            h("dt", null, "LAST VERIFIED"), h("dd", { class: "num" }, j.last_verified_at ? ago(j.last_verified_at) : "—"),
-            h("dt", null, "DEADLINE"), h("dd", null, j.deadline || "Not stated")))),
+            h("dt", null, "Domain"), h("dd", null, d.primary_domain || "—"),
+            h("dt", null, "Function"), h("dd", null, d.function_label || "—"),
+            h("dt", null, "Side"), h("dd", null, d.side || "—"),
+            h("dt", null, "Seniority"), h("dd", null, j.seniority || "Not stated"),
+            h("dt", null, "Experience ask"), h("dd", null, j.experience_req || "Not stated"),
+            h("dt", null, "Asset class"), h("dd", null, j.asset_class || "—"),
+            h("dt", null, "Division"), h("dd", null, j.division || "—"),
+            h("dt", null, "Salary"), h("dd", null, j.salary || "Not disclosed"),
+            h("dt", null, "Published"), h("dd", { class: "num" }, j.posted_at || "Not stated by source"),
+            h("dt", null, "First discovered"), h("dd", { class: "num" }, fmtDate(j.first_seen_at)),
+            h("dt", null, "Last verified"), h("dd", { class: "num" }, j.last_verified_at ? ago(j.last_verified_at) : "—"),
+            h("dt", null, "Deadline"), h("dd", null, j.deadline || "Not stated")))),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Why you are suitable"), d.why?.length ? h("ul", { class: "tight" }, d.why.map(w => h("li", null, w))) : h("div", { class: "muted" }, "Little direct alignment found.")),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Relevant CV experience", h("span", { class: "sub" }, "verified bullets ranked by overlap with the advert")),
         (d.evidence || []).map(e => h("div", { class: "ev" }, e.text, h("small", null, e.source)))),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Gaps"),
-        d.gaps?.length ? h("ul", { class: "tight" }, d.gaps.map(g => h("li", { class: g.material ? "gap-m" : "gap-n" }, g.material ? "MATERIAL · " : g.material === null ? "CONFIRM · " : "minor · ", g.gap, g.note ? h("span", { class: "muted" }, " — " + g.note) : null))) : h("div", { class: "muted" }, "No requirement gaps detected.")),
+        d.gaps?.length ? h("ul", { class: "tight" }, d.gaps.map(g => h("li", { class: g.material ? "gap-m" : "gap-n" }, g.material ? "Material · " : g.material === null ? "Confirm · " : "Minor · ", g.gap, g.note ? h("span", { class: "muted" }, " — " + g.note) : null))) : h("div", { class: "muted" }, "No requirement gaps detected.")),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Positioning"), h("div", null, d.positioning || "—")),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "AI deep analysis", h("span", { class: "sub" }, "optional · one call · advert treated as untrusted")),
         j.ai_analysis ? aiBlock(j.ai_analysis) :
@@ -388,15 +396,15 @@ const renderApproval = guard(async (id, root) => {
   root.replaceChildren(
     h("div", { class: "sec-h" }, "Application review", h("span", { class: "sub" }, `${a.title} @ ${a.employer}`)),
     pkg.missing_info.length ? h("div", { class: "notice err" }, h("b", null, "Missing required information: "), pkg.missing_info.join(" · "), " — fill below or in ", h("a", { href: "#profile" }, "Profile › Application answers"), ".") : null,
-    ap ? h("div", { class: "notice ok" }, h("b", null, "APPROVED "), ago(a.approved_at), " for exactly this content. Editing will void approval.", h("div", { class: "hash" }, "sha256 " + a.approved_hash))
+    ap ? h("div", { class: "notice ok" }, h("b", null, "Approved "), ago(a.approved_at), " for exactly this content. Editing will void approval.", h("div", { class: "hash" }, "sha256 " + a.approved_hash))
       : h("div", { class: "notice" }, "Review every field below. Approval binds to this employer, this vacancy and this exact content.", h("div", { class: "hash" }, "current sha256 " + a.package_hash)),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Binding"),
-      h("dl", { class: "kv" }, h("dt", null, "EMPLOYER"), h("dd", null, pkg.job.employer), h("dt", null, "VACANCY"), h("dd", null, `${pkg.job.title} (#${pkg.job.id})`),
-        h("dt", null, "SUBMIT AT"), h("dd", null, ext(pkg.job.apply_url, pkg.job.apply_url || "—")),
-        h("dt", null, "CV VERSION"), h("dd", null, pkg.cv_version ? `${pkg.cv_version.label} — ${pkg.cv_version.filename} (sha ${pkg.cv_version.sha256}) · ${pkg.cv_version.note}` : "No CV"))),
+      h("dl", { class: "kv" }, h("dt", null, "Employer"), h("dd", null, pkg.job.employer), h("dt", null, "Vacancy"), h("dd", null, `${pkg.job.title} (#${pkg.job.id})`),
+        h("dt", null, "Submit at"), h("dd", null, ext(pkg.job.apply_url, pkg.job.apply_url || "—")),
+        h("dt", null, "CV version"), h("dd", null, pkg.cv_version ? `${pkg.cv_version.label} — ${pkg.cv_version.filename} (sha ${pkg.cv_version.sha256}) · ${pkg.cv_version.note}` : "No CV"))),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Key selling points"), h("ul", { class: "tight" }, pkg.selling_points.map(x => h("li", null, x)))),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Transaction examples", h("span", { class: "sub" }, "verbatim from CV")), pkg.transaction_examples.map(e => h("div", { class: "ev" }, e.text, h("small", null, e.source)))),
-    h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Experience gaps"), h("ul", { class: "tight" }, pkg.gaps.map(g => h("li", { class: g.material ? "gap-m" : "gap-n" }, (g.material ? "MATERIAL · " : ""), g.gap, h("span", { class: "muted" }, g.note ? " — " + g.note : ""))))),
+    h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Experience gaps"), h("ul", { class: "tight" }, pkg.gaps.map(g => h("li", { class: g.material ? "gap-m" : "gap-n" }, (g.material ? "Material · " : ""), g.gap, h("span", { class: "muted" }, g.note ? " — " + g.note : ""))))),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Suggested CV amendments", h("span", { class: "sub" }, "suggestions only — original CV is never modified")), amend),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Cover letter", copyBtn(() => letter.value)), letter),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Screening answers"),
@@ -452,7 +460,7 @@ VIEWS.sources = guard(async () => {
       h("div", { class: "tablewrap", style: "max-height:none" }, h("table", { class: "t" },
         h("thead", null, h("tr", null, ["Source", "Type", "Category", "Status", "Last scan", "Last success", "Fetched", "London", "Success", "Error / limitation", ""].map(x => h("th", null, x)))),
         h("tbody", null, auto.map(s => h("tr", { class: s.enabled ? null : "dim" },
-          h("td", { class: "emp" }, s.employer || s.name), h("td", { class: "mono muted" }, s.kind), h("td", { class: "muted" }, s.category),
+          h("td", { class: "emp" }, s.employer || s.name), h("td", { class: "muted" }, s.kind[0].toUpperCase() + s.kind.slice(1)), h("td", { class: "muted" }, (s.category || "").replace(/_/g, " ")),
           h("td", null, statusPill(s.status)), h("td", { class: "num muted" }, ago(s.last_scan_at)), h("td", { class: "num muted" }, ago(s.last_success_at)),
           h("td", { class: "num" }, String(s.jobs_last)), h("td", { class: "num" }, String(s.london_last)),
           h("td", { class: "num" }, s.success_rate == null ? "—" : s.success_rate + "%"),
@@ -463,7 +471,7 @@ VIEWS.sources = guard(async () => {
             ext(s.careers_url, "Board ↗"))))))))),
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Manual sweep", h("span", { class: "sub" }, "no permitted automated feed — these are NOT scanned. Open, check, mark done.")),
       h("table", { class: "t" }, h("thead", null, h("tr", null, ["Source", "Category", "Limitation", "Last checked", "", ""].map(x => h("th", null, x)))),
-        h("tbody", null, manual.map(s => h("tr", null, h("td", { class: "emp" }, s.name), h("td", { class: "muted" }, s.category), h("td", { class: "muted wrap" }, s.access_note || ""),
+        h("tbody", null, manual.map(s => h("tr", null, h("td", { class: "emp" }, s.name), h("td", { class: "muted" }, (s.category || "").replace(/_/g, " ")), h("td", { class: "muted wrap" }, s.access_note || ""),
           h("td", { class: "num " + (s.manual_checked_at && s.manual_checked_at.startsWith(todayISO()) ? "pos" : "muted") }, s.manual_checked_at ? ago(s.manual_checked_at) : "never"),
           h("td", null, ext(s.careers_url, "Open ↗")),
           h("td", null, h("button", { class: "btn ghost", onclick: guard(async () => { await api(`/api/sources/${encodeURIComponent(s.key)}/checked`, { method: "POST" }); VIEWS.sources(); }) }, "✓ Checked"))))))),
@@ -479,7 +487,7 @@ VIEWS.profile = guard(async () => {
     const fd = new FormData(); fd.append("file", file.files[0]); fd.append("label", "Original CV");
     const r = await api("/api/cv", { method: "POST", body: fd }); toast(`CV parsed · ${r.rescored} vacancies re-scored`); VIEWS.profile(); }) }, cvs.length ? "Upload replacement CV" : "Upload CV"),
     h("span", { class: "muted" }, "PDF/DOCX ≤10MB. Originals are stored read-only and never modified."));
-  const prov = x => h("span", { class: "pill prov-" + (x?.provenance || "") }, (x?.provenance || "").replace("_", " ").toUpperCase());
+  const prov = x => { const t = (x?.provenance || "").replace("_", " "); return h("span", { class: "pill prov-" + (x?.provenance || "") }, t ? t[0].toUpperCase() + t.slice(1) : ""); };
   const editable = (field, label, x, isList) => {
     const inp = h("input", { type: "text", class: "grow", value: Array.isArray(x?.value) ? x.value.join(", ") : (x?.value ?? "") });
     return h("tr", null, h("td", { class: "muted mono", style: "width:170px" }, label), h("td", { class: "wrap" }, h("div", { class: "row" }, inp,
@@ -487,9 +495,9 @@ VIEWS.profile = guard(async () => {
   };
   mount(
     h("div", { class: "sec" }, h("div", { class: "sec-h" }, "CV"), upload,
-      cvs.length ? h("table", { class: "t", style: "margin-top:6px" }, h("tbody", null, cvs.map(c => h("tr", null, h("td", null, c.is_primary ? h("span", { class: "pill ok" }, "PRIMARY") : h("button", { class: "btn ghost", onclick: guard(async () => { await api(`/api/cv/${c.id}/primary`, { method: "POST" }); VIEWS.profile(); }) }, "Make primary")), h("td", null, c.filename), h("td", { class: "muted" }, c.label), h("td", { class: "num muted" }, fmtDate(c.uploaded_at)), h("td", { class: "hash" }, c.sha256.slice(0, 16)), h("td", null, h("a", { href: `/api/cv/${c.id}/download` }, "Download")))))) : null),
+      cvs.length ? h("table", { class: "t", style: "margin-top:6px" }, h("tbody", null, cvs.map(c => h("tr", null, h("td", null, c.is_primary ? h("span", { class: "pill ok" }, "Primary") : h("button", { class: "btn ghost", onclick: guard(async () => { await api(`/api/cv/${c.id}/primary`, { method: "POST" }); VIEWS.profile(); }) }, "Make primary")), h("td", null, c.filename), h("td", { class: "muted" }, c.label), h("td", { class: "num muted" }, fmtDate(c.uploaded_at)), h("td", { class: "hash" }, c.sha256.slice(0, 16)), h("td", null, h("a", { href: `/api/cv/${c.id}/download` }, "Download")))))) : null),
     !p ? h("div", { class: "empty" }, "Upload your CV to build the candidate profile.") : h("div", null,
-      h("div", { class: "notice info" }, "Provenance: ", h("span", { class: "prov-verified" }, "VERIFIED"), " = from your CV or confirmed by you · ", h("span", { class: "prov-inferred" }, "INFERRED"), " = derived by rules · ", h("span", { class: "prov-needs_confirmation" }, "NEEDS CONFIRMATION"), " = not in CV, please confirm."),
+      h("div", { class: "notice info" }, "Provenance — ", h("span", { class: "prov-verified" }, "Verified"), ": from your CV or confirmed by you · ", h("span", { class: "prov-inferred" }, "Inferred"), ": derived by rules · ", h("span", { class: "prov-needs_confirmation" }, "Needs confirmation"), ": not in your CV."),
       h("div", { class: "cols" },
         h("div", null,
           h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Preferences & eligibility", h("span", { class: "sub" }, "confirm to lock")),
@@ -507,9 +515,9 @@ VIEWS.profile = guard(async () => {
           h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Projects"), (p.projects || []).map(r => h("div", null, h("b", null, r.name), h("ul", { class: "tight" }, r.bullets.map(b => h("li", null, b))))))),
         h("div", null,
           h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Snapshot"),
-            h("dl", { class: "kv" }, h("dt", null, "NAME"), h("dd", null, p.name?.value || "—", " ", prov(p.name)),
-              h("dt", null, "FULL-TIME EXP."), h("dd", null, `${p.experience_years_fulltime?.value} years `, prov(p.experience_years_fulltime)),
-              h("dt", null, "SENIORITY"), h("dd", null, p.seniority?.value, " ", prov(p.seniority)))),
+            h("dl", { class: "kv" }, h("dt", null, "Name"), h("dd", null, p.name?.value || "—", " ", prov(p.name)),
+              h("dt", null, "Full-time experience"), h("dd", null, `${p.experience_years_fulltime?.value} years `, prov(p.experience_years_fulltime)),
+              h("dt", null, "Seniority"), h("dd", null, p.seniority?.value, " ", prov(p.seniority)))),
           h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Education & qualifications"), (p.education || []).map(e => h("div", null, h("b", null, e.institution), " ", h("span", { class: "muted" }, e.dates || ""), h("ul", { class: "tight" }, e.details.map(d => h("li", null, d)))))),
           h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Technical competencies"),
             h("div", { class: "row" }, (p.technical_skills_stated || []).map(s => h("span", { class: "pill ok" }, s.value))),
@@ -531,18 +539,21 @@ VIEWS.settings = guard(async () => {
   const ukr = h("input", { type: "checkbox", checked: s.include_uk_remote });
   const stale = h("input", { type: "number", value: s.stale_days, style: "width:64px" });
   const qs = h("textarea", { rows: 8 }, (s.discovery_queries || []).join("\n"));
+  const focus = h("select", null, [["front_office", "Front office only — cap middle/back-office roles"], ["any", "Any function"]].map(([v, l]) => h("option", { value: v, selected: s.function_focus === v ? true : null }, l)));
   const secret = (name, label, on) => { const i = h("input", { type: "password", placeholder: on ? "•••••• configured" : "not set", autocomplete: "off" });
-    return h("tr", null, h("td", { class: "mono muted" }, label), h("td", null, h("div", { class: "row" }, i, h("button", { class: "btn", onclick: guard(async () => { await api("/api/secrets", { method: "PUT", body: { name, value: i.value.trim() } }); toast(i.value ? "Saved to data/.env" : "Cleared"); VIEWS.settings(); }) }, i.value === "" && on ? "Save / clear" : "Save"))), h("td", null, h("span", { class: "pill " + (on ? "ok" : "warn") }, on ? "SET" : "NOT SET"))); };
+    return h("tr", null, h("td", { class: "muted" }, label), h("td", null, h("div", { class: "row" }, i, h("button", { class: "btn", onclick: guard(async () => { await api("/api/secrets", { method: "PUT", body: { name, value: i.value.trim() } }); toast(i.value ? "Saved to data/.env" : "Cleared"); VIEWS.settings(); }) }, i.value === "" && on ? "Save / clear" : "Save"))), h("td", null, h("span", { class: "pill " + (on ? "ok" : "warn") }, on ? "Set" : "Not set"))); };
   mount(h("div", { class: "cols" },
     h("div", null,
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Compatibility thresholds"),
-        h("div", { class: "row" }, ...Object.entries(th).flatMap(([k, el]) => [h("span", { class: "mono muted" }, k.toUpperCase()), el]),
+        h("div", { class: "row" }, ...Object.entries(th).flatMap(([k, el]) => [h("span", { class: "muted" }, k[0].toUpperCase() + k.slice(1)), el]),
           h("button", { class: "btn", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { thresholds: Object.fromEntries(Object.entries(th).map(([k, el]) => [k, Number(el.value)])) } }); toast("Thresholds saved — all vacancies re-scored"); }) }, "Save"))),
+      h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Role focus", h("span", { class: "sub" }, "buy-side & IB structuring, front office")),
+        h("div", { class: "row" }, focus, h("button", { class: "btn", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { function_focus: focus.value } }); toast("Focus saved — vacancies re-scored"); }) }, "Save"))),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Scheduled scanning", h("span", { class: "sub" }, "local time · runs while Axiom is open")),
-        h("div", { class: "row" }, h("label", { class: "chk" }, sched, "Enabled"), h("span", { class: "muted mono" }, "TIMES"), times, h("span", { class: "muted mono" }, "STALE AFTER (DAYS)"), stale,
+        h("div", { class: "row" }, h("label", { class: "chk" }, sched, "Enabled"), h("span", { class: "muted" }, "Times"), times, h("span", { class: "muted" }, "Stale after (days)"), stale,
           h("button", { class: "btn", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { schedule_enabled: sched.checked, scan_times: times.value.split(",").map(x => x.trim()).filter(Boolean), stale_days: Number(stale.value) } }); toast("Schedule saved"); }) }, "Save"))),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Search universe"),
-        h("div", { class: "row" }, h("span", { class: "muted mono" }, "LOCATIONS"), locs, h("label", { class: "chk" }, ukr, "Include UK-remote")),
+        h("div", { class: "row" }, h("span", { class: "muted" }, "Locations"), locs, h("label", { class: "chk" }, ukr, "Include UK-remote")),
         h("div", { class: "muted", style: "margin:6px 0 3px" }, "Keyword queries for aggregator APIs (Reed/Adzuna). Employer boards are always scanned in full — everything is scored, nothing is keyword-filtered out."),
         qs, h("button", { class: "btn", style: "margin-top:6px", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { locations: locs.value.split(","), include_uk_remote: ukr.checked, discovery_queries: qs.value.split("\n") } }); toast("Saved"); }) }, "Save")),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "API keys", h("span", { class: "sub" }, "stored in data/.env (0600) · never displayed")),

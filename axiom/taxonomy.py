@@ -31,7 +31,7 @@ DOMAINS: dict[str, dict] = {
               "advance rate", "consumer credit", "receivables", "fintech lending", "back-leverage"],
         hint="Emphasise portfolio acquisition pricing to target equity IRRs, borrowing-base/advance-rate mechanics and junior IRR attribution."),
     "dcm_financing": dict(
-        label="DCM / Financing desks", affinity=0.78,
+        label="DCM / Financing & structuring desks", affinity=0.92,
         title=["debt capital markets", "dcm", "financing", "leveraged finance", "levfin", "acquisition finance",
                "fund finance", "capital markets", "origination"],
         body=["debt capital markets", "bond issuance", "syndicat", "leveraged finance", "fund finance",
@@ -45,16 +45,16 @@ DOMAINS: dict[str, dict] = {
               "data centre", "data center", "dscr", "ltv", "senior loan", "whole loan", "construction loan"],
         hint="Use the mortgage pool model (LTV stresses, loss severity, leveraged financing with borrowing base) as the bridge."),
     "credit_research": dict(
-        label="Credit research / Ratings", affinity=0.8,
+        label="Credit research / Ratings", affinity=0.72,
         title=["credit analyst", "credit research", "corporate credit", "credit", "ratings", "rating analyst", "surveillance", "credit risk analyst",
                "underwriting", "underwriter"],
         body=["rating agency", "credit rating", "surveillance", "credit analysis", "credit research",
               "underwriting", "default", "loss given default", "credit memo", "credit committee"],
         hint="KBRA engagement (stress assumptions, presented results directly) is the hook for agency/credit roles."),
     "fixed_income_pm": dict(
-        label="Fixed income / Credit investing", affinity=0.6,
+        label="Fixed income / Credit investing", affinity=0.8,
         title=["fixed income", "credit investment", "portfolio manager", "investment analyst", "credit trading",
-               "trader", "credit sales", "investment associate"],
+               "credit trader", "credit sales", "investment associate", "multi-sector"],
         body=["fixed income", "bonds", "spread", "relative value", "portfolio management", "credit trading",
               "duration", "yield"],
         hint="Pitch cash-flow/IRR rigour and loan-level analytics as investment-grade-ready analysis."),
@@ -64,7 +64,7 @@ DOMAINS: dict[str, dict] = {
         body=["python", "pandas", "quantitative", "statistical", "model validation", "monte carlo", "time series"],
         hint="Lead with Theoretical Physics + Python automation (72h→3h investor reporting) and loan-level modelling."),
     "treasury_funding": dict(
-        label="Treasury / Funding", affinity=0.82,
+        label="Treasury / Funding", affinity=0.62,
         title=["treasury", "funding", "liquidity", "alm", "balance sheet"],
         body=["treasury", "funding", "liquidity", "wholesale funding", "funding plan", "alm", "capital planning"],
         hint="You already run a non-bank lender's funding stack: facilities, refinancing scenarios, funding cost attribution."),
@@ -74,7 +74,7 @@ DOMAINS: dict[str, dict] = {
         body=["valuation", "restructuring", "debt advisory", "financial advisory", "due diligence"],
         hint="Debt advisory is the closest fit — lead with facility structuring and financing negotiation support."),
     "risk": dict(
-        label="Risk / Credit risk", affinity=0.6,
+        label="Risk / Credit risk", affinity=0.4,
         title=["risk", "credit risk", "counterparty"],
         body=["credit risk", "risk management", "stress test", "expected loss", "ifrs 9", "pd ", "lgd"],
         hint="Highlight CPR/CDR/recovery analytics and stress scenario design."),
@@ -135,6 +135,7 @@ SKILLS: dict[str, tuple[str, list[str]]] = {
 ELIGIBILITY = [
     ("language", r"\b(fluent|native|business[- ]level|proficien\w*)\s+(in\s+)?(german|french|italian|spanish|dutch|japanese|mandarin|arabic|portuguese|swedish|polish|cantonese|korean)\b", "Language requirement"),
     ("language", r"\b(german|french|italian|spanish|dutch|japanese|mandarin|arabic|portuguese)\s+(speaker|language skills|is required|required|essential)", "Language requirement"),
+    ("language", r"\b(german|french|italian|spanish|dutch|japanese|mandarin|arabic|portuguese|nordic|swedish|polish)[- ]speaking\b", "Language requirement"),
     ("clearance", r"\b(security clearance|sc clearance|dv clearance|developed vetting)\b", "Security clearance"),
     ("qualification", r"\b(qualified (accountant|solicitor|lawyer|actuary)|aca/acca qualified|aca qualified|acca qualified|chartered accountant required)\b", "Professional qualification"),
     ("qualification", r"\bcfa charter(holder)?\b", "CFA charter (you hold Level I)"),
@@ -160,18 +161,59 @@ SENIORITY = [
 
 # Strategic value of employer categories (0-1) for an ABS/credit career path.
 CATEGORY_VALUE = {
-    "investment_bank": 1.0, "credit_fund": 1.0, "asset_manager": 0.85, "rating_agency": 0.9,
-    "specialty_lender": 0.8, "hedge_fund": 0.8, "trading_firm": 0.55, "insurer_pension": 0.75,
-    "fintech": 0.55, "advisory": 0.7, "market_infra": 0.6, "data_provider": 0.7, "recruiter": 0.5,
-    "aggregator": 0.6, "other": 0.5,
+    "credit_fund": 1.0, "investment_bank": 1.0, "asset_manager": 0.9, "hedge_fund": 0.85, "advisory": 0.8,
+    "insurer_pension": 0.7, "specialty_lender": 0.6, "rating_agency": 0.5, "data_provider": 0.45,
+    "trading_firm": 0.4, "fintech": 0.3, "market_infra": 0.3, "recruiter": 0.6, "aggregator": 0.6, "other": 0.5,
 }
+
+# Which side of the market an employer category sits on.
+SIDE = {
+    "credit_fund": "Buy-side", "asset_manager": "Buy-side", "hedge_fund": "Buy-side", "insurer_pension": "Buy-side",
+    "investment_bank": "Sell-side", "advisory": "Sell-side", "specialty_lender": "Lender", "rating_agency": "Agency",
+    "trading_firm": "Prop trading", "fintech": "Fintech", "data_provider": "Data / tech", "market_infra": "Market infra",
+}
+
+# Role function. Order matters: back/middle-office terms in the TITLE override generic front-office words
+# (e.g. "Assistant Controller — CLO Products" is product control, not structuring) unless the title carries
+# an unambiguous front-office term.
+FRONT_OFFICE_STRONG = [
+    "structurer", "structuring", "origination", "originator", "portfolio manager", "trader", "trading",
+    "investment analyst", "investment associate", "investment professional", "investor", "investments",
+    "private credit", "direct lending", "asset-backed finance", "asset based finance", "asset-based finance",
+    "securitisation", "securitization", "structured finance", "structured credit", "leveraged finance",
+    "debt capital markets", "dcm", "capital markets", "financing", "syndicat", "coverage", "underwriting",
+    "investment banking", "m&a", "debt advisory", "special situations", "opportunistic credit", "credit opportunities",
+    "abs ", "clo ", "rmbs", "cmbs", "real estate debt", "infrastructure debt", "fund finance", "deal team",
+    "private equity", "credit analyst", "corporate credit", "credit research", "sales & trading", "credit sales",
+    "fixed income", "multi-sector", "credit", "portfolio associate", "investment team",
+]
+MIDDLE_OFFICE = [
+    "controller", "product control", "valuation", "risk", "model validation", "model risk", "compliance",
+    "audit", "middle office", "portfolio monitoring", "performance", "reporting", "data analyst", "analytics",
+    "treasury", "collateral", "client portfolio manager", "investor relations", "client service", "client solutions",
+    "fund finance operations", "finance operations", "strategy analyst", "strategy and", "product analyst",
+    "credit model", "pricing analyst", "fraud", "financial crime", "aml", "kyc",
+]
+BACK_OFFICE = [
+    "operations", " ops", "settlement", "reconciliation", "fund accounting", "accountant", "accounting",
+    " tax ", "payroll", "administrator", "administration", " legal", "counsel", "paralegal", "hr ", "people",
+    "talent", "recruit", "office manager", "assistant to", "executive assistant", "facilities", "it support",
+    "engineer", "developer", "designer", "marketing", "communications", "procurement",
+    "support", "trading infrastructure", "trading systems", "infrastructure specialist", "shift trader", "trade flow",
+]
+FUNCTION_FIT = {"front": 1.0, "front_adjacent": 0.7, "middle": 0.3, "back": 0.0, "unclear": 0.55}
+FUNCTION_LABEL = {"front": "Front office", "front_adjacent": "Front-office adjacent", "middle": "Middle office",
+                  "back": "Back office / support", "unclear": "Function unclear"}
 
 # Default discovery queries for keyword-based aggregators (editable in Settings — not a static whitelist;
 # matching still scores everything returned).
 DEFAULT_QUERIES = [
-    "securitisation", "structured finance", "asset backed", "ABS analyst", "CLO", "structured credit",
-    "private credit analyst", "asset based finance", "specialty finance", "debt capital markets",
-    "warehouse financing", "real estate debt", "infrastructure debt", "credit analyst", "credit structuring",
-    "fixed income analyst", "capital markets analyst", "treasury funding analyst", "credit research",
-    "leveraged finance analyst", "fund finance", "data centre finance", "quantitative analyst credit",
+    # Front-office buy-side
+    "private credit analyst", "private debt investment analyst", "asset based finance associate", "ABF analyst",
+    "structured credit analyst", "credit investment analyst", "CLO analyst", "special situations analyst",
+    "direct lending associate", "real estate debt analyst", "infrastructure debt analyst", "credit fund analyst",
+    # IB structuring / financing desks
+    "securitisation structurer", "structuring analyst", "securitisation associate", "ABS origination",
+    "debt capital markets analyst", "leveraged finance analyst", "fund finance associate", "warehouse financing",
+    "data centre financing", "structured finance analyst",
 ]

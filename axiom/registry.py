@@ -32,9 +32,17 @@ AUTOMATED = [
     ("XTX Markets", "trading_firm", "greenhouse", {"token": "xtxmarketstechnologies"}),
     ("Virtu Financial", "trading_firm", "greenhouse", {"token": "virtu"}),
     ("Mako", "trading_firm", "greenhouse", {"token": "mako"}),
-    # Private markets / credit
+    # Private markets / credit / ABF (buy-side)
     ("HPS Investment Partners", "credit_fund", "greenhouse", {"token": "hpsinvestmentpartners"}),
     ("General Atlantic", "credit_fund", "greenhouse", {"token": "generalatlantic"}),
+    ("Pemberton Asset Management", "credit_fund", "ashby", {"token": "pemberton"}),
+    ("Redding Ridge (CLO manager)", "credit_fund", "greenhouse", {"token": "reddingridge"}),
+    ("TPG (incl. Angelo Gordon ABF)", "credit_fund", "greenhouse", {"token": "tpgcareers"}),
+    ("EQT", "credit_fund", "greenhouse", {"token": "eqtpartners"}),
+    ("StepStone (Private Debt)", "credit_fund", "greenhouse", {"token": "stepstone"}),
+    ("Lexington Partners", "credit_fund", "greenhouse", {"token": "lexingtonpartners"}),
+    ("Arini Capital Management", "credit_fund", "greenhouse", {"token": "arinicapitalmanagement"}),
+    ("Aksia", "asset_manager", "greenhouse", {"token": "aksia"}),
     # Asset managers (Workday public careers JSON)
     ("BlackRock", "asset_manager", "workday", {"host": "blackrock.wd1.myworkdayjobs.com", "tenant": "blackrock", "site": "BlackRock_Professional"}),
     ("PIMCO", "asset_manager", "workday", {"host": "pimco.wd1.myworkdayjobs.com", "tenant": "pimco", "site": "pimco-careers"}),
@@ -44,6 +52,13 @@ AUTOMATED = [
     # Specialty lenders / fintech lenders (ABS issuers & warehouse borrowers)
     ("Lendable", "specialty_lender", "ashby", {"token": "lendable"}),
     ("Zopa", "specialty_lender", "lever", {"token": "zopa"}),
+    ("Funding Circle", "specialty_lender", "ashby", {"token": "fundingcircle"}),
+    ("OakNorth", "specialty_lender", "ashby", {"token": "oaknorth"}),
+    ("Liberis", "specialty_lender", "greenhouse", {"token": "liberis"}),
+    ("Capital on Tap", "specialty_lender", "greenhouse", {"token": "capitalontap"}),
+    ("Wayflyer", "specialty_lender", "ashby", {"token": "wayflyer"}),
+    ("Abound", "specialty_lender", "ashby", {"token": "abound"}),
+    ("Moneybox", "fintech", "ashby", {"token": "moneybox"}),
     ("Monzo", "specialty_lender", "greenhouse", {"token": "monzo"}),
     ("Zilch", "specialty_lender", "ashby", {"token": "zilch"}),
     ("Pagaya", "specialty_lender", "greenhouse", {"token": "pagaya"}),
@@ -186,6 +201,10 @@ MANUAL = [
 ]
 
 
+# Manual entries now covered by a verified automated board (switched off on seed, never deleted).
+SUPERSEDED_MANUAL = ["Pemberton", "OakNorth", "Funding Circle"]
+
+
 def _search_links() -> list[tuple]:
     q = "securitisation OR \"structured finance\" OR \"asset backed\" OR \"private credit\" OR CLO"
     return [
@@ -233,6 +252,10 @@ def seed() -> int:
         rows.append((f"manual:{_slug(emp)}", emp, emp if cat != "aggregator" else None, cat, "manual", "{}", url, note))
     n = 0
     with db.tx() as c:
+        # Manual-sweep entries superseded by a verified automated board are switched off (not deleted).
+        for e in SUPERSEDED_MANUAL:
+                c.execute("UPDATE sources SET enabled=0, access_note='Superseded by automated board' WHERE key=? AND kind='manual'",
+                          (f"manual:{_slug(e)}",))
         for r in rows:
             cur = c.execute("INSERT OR IGNORE INTO sources(key,name,employer,category,kind,config,careers_url,access_note,status)"
                             " VALUES(?,?,?,?,?,?,?,?,?)",
