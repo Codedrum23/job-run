@@ -26,6 +26,7 @@ _Last updated: 2026-11-30_
 - [x] Function classifier (front / FO-adjacent / middle / back) + Side tagging; scoring re-weighted to buy-side & IB structuring; middle/back-office capped; Settings › Role focus
 - [x] Radar: Side + Function columns, Side filter, Front-office-only toggle (default on)
 - [x] Aggregator keyword queries re-pointed to front-office buy-side & structuring titles
+- [x] Experience gate: 5y+ asks and VP+ titles capped as out of reach; years parser ignores employer-history phrases
 - [x] Light minimal liquid-glass UI (frosted surfaces, system type, sentence case), dark glass variant
 - [ ] Workday tenants for large credit managers & banks (KKR, Ares, Carlyle, Barings, Nuveen, Jefferies…) — not discoverable via search; add via Sources once the tenant URL is known
 
@@ -51,7 +52,7 @@ _Last updated: 2026-11-30_
 - Axiom OS integration, relationship intelligence
 
 ## Tested
-- 16 automated tests (`tests/test_core.py`): upload validation, CV parsing/provenance, scoring ranks & caps,
+- 17 automated tests (`tests/test_core.py`): upload validation, CV parsing/provenance, scoring ranks & caps,
   current-employer exclusion, adapter HTML→text, dedup + direct-URL priority + close logic, same-board distinctness,
   failure recording + zero-result guard, full approval/void/submit flow, scheduler once-per-slot, password hashing,
   AI delimiter sanitiser, backup/restore round-trip, HTTP security (CSRF, Origin, Host, path traversal, upload, auth).

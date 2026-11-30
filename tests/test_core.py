@@ -314,3 +314,16 @@ def test_function_classifier_and_front_office_cap():
     assert mo["score"] <= 50 < fo["score"]
     ger = m.score(_job("Credit Analyst - German Speaking", "Credit analysis of SME loans."), "specialty_lender")
     assert any("Language" in g["gap"] for g in ger["gaps"])
+
+
+def test_experience_hard_caps():
+    m = matching.Matcher(cv.get_profile())   # synthetic CV: ~2.9y full-time
+    base = "Securitisation analyst modelling ABS waterfalls, warehouse facilities, loan tapes, CPR, CDR. Python, Excel."
+    ok = m.score(_job("Securitisation Analyst", base + " 2+ years of experience."), "investment_bank")
+    far = m.score(_job("Securitisation Analyst", base + " Minimum of 9 years of relevant professional experience."), "investment_bank")
+    vp = m.score(_job("Vice President, Securitisation", base), "investment_bank")
+    firm = m.score(_job("Securitisation Analyst", base + " We have 30 years experience; our firm has 15 years of experience."), "investment_bank")
+    assert ok["score"] >= 70
+    assert far["score"] <= 35 and far["action"] == "Skip" and "out of reach" in " ".join(g["gap"] for g in far["gaps"])
+    assert vp["score"] <= 35
+    assert firm["years_required"] is None, "employer-history phrases are not candidate requirements"

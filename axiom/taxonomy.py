@@ -150,7 +150,7 @@ SENIORITY = [
     ("graduate", "Graduate", [r"\bgraduate\b", r"\bgrad\b", r"\bentry[- ]level\b", r"\bnew grad"], 0.6),
     ("md", "MD / Partner / Head", [r"\bmanaging director\b", r"\bpartner\b", r"\bhead of\b", r"\bchief\b", r"\bcio\b", r"\bcfo\b"], 0.0),
     ("director", "Director / ED", [r"\bdirector\b", r"\bexecutive director\b", r"\bprincipal\b"], 0.05),
-    ("vp", "VP / Senior Manager", [r"\bvp\b", r"\bvice president\b", r"\bavp\b", r"\bsenior manager\b", r"\blead\b", r"\bsenior associate\b"], 0.35),
+    ("vp", "VP / Senior Manager", [r"(?<!associate )(?<!assistant )\bportfolio manager\b", r"\bvp\b", r"\bvice president\b", r"\bavp\b", r"\bsenior manager\b", r"\blead\b", r"\bsenior associate\b"], 0.35),
     ("associate", "Associate", [r"\bassociate\b"], 0.9),
     ("senior_analyst", "Senior Analyst", [r"\bsenior analyst\b", r"\bsr\.? analyst\b"], 0.85),
     ("analyst", "Analyst", [r"\banalyst\b", r"\bassistant\b"], 1.0),

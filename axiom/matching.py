@@ -42,7 +42,12 @@ ASSET_CLASSES = [
     ("Leveraged loans", r"leveraged (?:loan|finance)"), ("Private credit", r"private (?:credit|debt)|direct lending"),
     ("Investment grade", r"investment[- ]grade"), ("High yield", r"high[- ]yield"), ("SRT", r"significant risk transfer|\bsrt\b"),
 ]
-YEARS_RE = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2}))?\s*\+?\s*years?(?:'|’)?\s*(?:of\s+)?(?:relevant\s+|professional\s+|related\s+|work\s+)?(?:experience|exp\b|in\s)", re.I)
+YEARS_RE = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2}))?\s*\+?\s*years?(?:'|’)?\s*(?:of\s+)?(?:[a-z][a-z\-/&]*\s+){0,3}?(?:experience|exp\b)", re.I)
+# Phrases that describe the employer, not the candidate ("we have 30 years' experience", "our 10 years of experience").
+_EMPLOYER_CONTEXT = re.compile(r"\b(we|we've|our|firm|company|business|history|founded|track record|heritage|team has|has over)\b", re.I)
+# Experience tolerance vs the candidate's full-time years.
+YEARS_OK_GAP = 1.5       # e.g. 1.7y candidate: asks of up to ~3y are fine
+YEARS_STRETCH_GAP = 2.5  # asks of ~4y: stretch (capped 60); beyond: out of reach (capped 35, Skip)
 
 
 def thresholds() -> dict:
@@ -103,7 +108,7 @@ def years_required(text: str) -> tuple[int | None, str | None]:
     best = None
     for m in YEARS_RE.finditer(text):
         lo = int(m.group(1))
-        if lo > 25:
+        if lo > 25 or _EMPLOYER_CONTEXT.search(text[max(0, m.start() - 45):m.start()]):
             continue
         if best is None or lo < best[0]:
             best = (lo, m.group(0).strip())
@@ -160,7 +165,7 @@ class Matcher:
         yfit = None
         if yreq is not None:
             gap = yreq - self.years
-            yfit = 1.0 if gap <= 0.5 else 0.75 if gap <= 1.5 else 0.4 if gap <= 3 else 0.12
+            yfit = 1.0 if gap <= 0.5 else 0.8 if gap <= YEARS_OK_GAP else 0.4 if gap <= YEARS_STRETCH_GAP else 0.0
         seniority_val = sfit if yfit is None else 0.55 * sfit + 0.45 * yfit
 
         # --- technical ---------------------------------------------------
@@ -226,10 +231,17 @@ class Matcher:
         if focus == "front_office" and fclass in ("middle", "back") and not off_universe:
             raw = min(raw, 50 if fclass == "middle" else 35)
             caps.append(f"{FUNCTION_LABEL[fclass]} role — outside your front-office target (buy-side / IB structuring)")
+        if yreq is not None and self.profile:
+            ygap = yreq - self.years
+            if ygap > YEARS_STRETCH_GAP:
+                raw = min(raw, 35)
+                caps.append(f"Asks for {ytext.split(' exp')[0].strip()} vs your ~{self.years:g}y full-time — out of reach for now")
+            elif ygap > YEARS_OK_GAP:
+                raw = min(raw, 60)
         if skey == "vp":
-            raw = min(raw, 58); caps.append(f"{slabel} — typically 5+ years; stretch at your level")
+            raw = min(raw, 35); caps.append(f"{slabel} — typically 6+ years; out of reach at your level")
         if skey in ("md", "director"):
-            raw = min(raw, 30); caps.append(f"{slabel} — materially above your experience")
+            raw = min(raw, 20); caps.append(f"{slabel} — materially above your experience")
         if domain_val < 0.12 and not off_universe:
             raw = min(raw, 45); caps.append("Little evidence of credit / capital-markets content in the description")
         if material >= 2:
@@ -252,8 +264,9 @@ class Matcher:
             if yfit >= 0.75:
                 why.append(f"Experience ask ('{ytext}') is within reach of your ~{self.years:g}y full-time")
             else:
-                gaps.append({"gap": f"Experience ask '{ytext}' vs your ~{self.years:g}y full-time",
-                             "material": yfit < 0.4, "note": "Can be offset by depth of ABS model ownership" if yfit >= 0.4 else "Likely screened on years"})
+                if yfit > 0:
+                    gaps.append({"gap": f"Experience ask '{ytext}' vs your ~{self.years:g}y full-time",
+                                 "material": False, "note": "Stretch — offset with depth of ABS model ownership and live deal work"})
         if skey and sfit < 0.5:
             gaps.append({"gap": f"Seniority: {slabel}", "material": sfit < 0.3, "note": "Title level above/below target band"})
         for k in missing:

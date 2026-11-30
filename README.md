@@ -81,7 +81,12 @@ Target: **front-office buy-side (private credit, ABF, structured credit, credit 
 | Strategic | 10 | Employer value for the path: credit funds & IB 1.0 › asset managers › hedge funds › advisory › lenders › agencies › prop/fintech |
 
 Caps: middle office ≤50 and back office ≤35 (when Role focus = front office; switch in Settings), little credit /
-structured content ≤58, non-finance ≤25, intern ≤35, VP ≤58, Director/MD ≤30. Every vacancy is tagged with
+structured content ≤58, non-finance ≤25, intern ≤35, VP ≤35, Director/MD ≤20.
+
+**Experience gate** (vs your full-time years, internships excluded): asks up to ~1.5y above you are fine; up to ~2.5y
+above → capped 60 (Stretch); beyond that → capped 35 and marked *Skip* ("out of reach"), hidden at the default
+Radar minimum of 40. Employer-history phrases ("we have 30 years' experience") are ignored. Tolerances live in
+`axiom/matching.py` (`YEARS_OK_GAP`, `YEARS_STRETCH_GAP`). Every vacancy is tagged with
 **Side** (Buy-side / Sell-side / Lender / Prop trading / Agency / Fintech) and **Function**; Radar defaults to
 "Front office only". Bands (editable in Settings):
 90+ Exceptional · 75 Strong · 60 Credible · 40 Stretch · <40 Low. Stretch roles are never hidden.
