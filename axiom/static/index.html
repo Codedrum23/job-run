@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Axiom Careers</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">AXIOM<span>CAREERS</span></div>
+    <nav id="nav">
+      <a href="#command" data-v="command"><kbd>1</kbd>Command</a>
+      <a href="#radar" data-v="radar"><kbd>2</kbd>Radar</a>
+      <a href="#pipeline" data-v="pipeline"><kbd>3</kbd>Pipeline</a>
+      <a href="#approval" data-v="approval"><kbd>4</kbd>Approval</a>
+      <a href="#sources" data-v="sources"><kbd>5</kbd>Sources</a>
+      <a href="#profile" data-v="profile"><kbd>6</kbd>Profile</a>
+      <a href="#settings" data-v="settings"><kbd>7</kbd>Settings</a>
+    </nav>
+    <div class="hdr-r">
+      <span id="scanstate" class="mono muted"></span>
+      <button class="btn pri" id="scanbtn" title="Scan now (R)">Scan Now</button>
+      <button class="btn ghost" id="themebtn" title="Toggle theme (T)">◐</button>
+      <button class="btn ghost" id="helpbtn" title="Shortcuts (?)">?</button>
+    </div>
+  </header>
+  <main id="main"></main>
+  <footer><span id="ft-scan"></span><span id="ft-src"></span><span class="grow"></span><span>LOCAL · 127.0.0.1</span><span>? shortcuts</span></footer>
+</div>
+<aside class="panel" id="panel"></aside>
+<div class="help" id="help"><div>
+  <div class="sec-h">Keyboard</div>
+  <table>
+    <tr><td>1–7</td><td>Switch section</td></tr>
+    <tr><td>/</td><td>Search vacancies</td></tr>
+    <tr><td>j / k</td><td>Next / previous row</td></tr>
+    <tr><td>Enter</td><td>Open analysis</td></tr>
+    <tr><td>o</td><td>Open application page</td></tr>
+    <tr><td>s</td><td>Shortlist</td></tr>
+    <tr><td>p</td><td>Prepare application</td></tr>
+    <tr><td>x</td><td>Dismiss / restore</td></tr>
+    <tr><td>R</td><td>Scan now</td></tr>
+    <tr><td>t</td><td>Toggle theme</td></tr>
+    <tr><td>Esc</td><td>Close panel</td></tr>
+  </table>
+</div></div>
+</body>
+</html>
