@@ -224,7 +224,7 @@ VIEWS.radar = guard(async () => {
     h("div", { class: "filters" }, search,
       h("span", { class: "muted" }, "Min score"), min,
       sel(f.label, [["", "All bands"], ["Exceptional", "Exceptional"], ["Strong", "Strong"], ["Credible", "Credible"], ["Stretch", "Stretch"], ["Low", "Low"]], v => { f.label = v; renderTable(); }),
-      sel(f.action, [["", "All actions"], ["Apply now", "Apply now"], ["Apply — tailor", "Apply — tailor"], ["Stretch — review", "Stretch"], ["Skip", "Skip"]], v => { f.action = v; renderTable(); }),
+      sel(f.action, [["", "All actions"], ["Apply now", "Apply now"], ["Apply — tailor", "Apply — tailor"], ["Stretch — review", "Stretch"], ["Skip", "Skip"], ["Too senior — skip", "Too senior"]], v => { f.action = v; renderTable(); }),
       sel(f.status, [["active", "Active"], ["stale", "Stale"], ["closed", "Closed"], ["all", "All statuses"]], v => { f.status = v; VIEWS.radar(); }),
       sel(f.side, [["", "All sides"], ...SIDES.map(x => [x, x])], v => { f.side = v; renderTable(); }),
       sel(f.posted, [["", "Posted: any time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]], v => { f.posted = v; localSet("postedWithin", v); renderTable(); }),

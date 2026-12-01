@@ -85,7 +85,11 @@ structured content ≤58, non-finance ≤25, intern ≤35, VP ≤35, Director/MD
 
 **Experience gate** (vs your full-time years, internships excluded): asks up to ~1.5y above you are fine; up to ~2.5y
 above → capped 60 (Stretch); beyond that → capped 35 and marked *Skip* ("out of reach"), hidden at the default
-Radar minimum of 40. Employer-history phrases ("we have 30 years' experience") are ignored. Tolerances live in
+Radar minimum of 40, labelled **Too senior — skip**. VP/Director/MD titles get the same treatment; "Senior …" or
+"… Manager" titles with no stated years are capped in Stretch. The years reader handles digits and words ("two to five
+years"), "5+ years in …", "as a …", ">2 years post-graduate", ranges (lower bound used), and ignores employer/benefit
+phrases ("25-year track record", "sabbatical after 4 years", "18 years old"). Scores are recomputed after every scan
+and automatically after an upgrade that changes the rules, so labels never go stale. Tolerances live in
 `axiom/matching.py` (`YEARS_OK_GAP`, `YEARS_STRETCH_GAP`). Every vacancy is tagged with
 **Side** (Buy-side / Sell-side / Lender / Prop trading / Agency / Fintech) and **Function**; Radar defaults to
 "Front office only". Bands (editable in Settings):

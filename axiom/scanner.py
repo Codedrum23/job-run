@@ -147,6 +147,9 @@ def _run(trigger, only):
                               " VALUES(?,?,?,?,0,?)", (run_id, src["key"], s_started, db.now(), msg[:500]))
 
     _mark_stale()
+    # Re-score everything so all vacancies reflect the current rules/profile (fast: ~1s per 1,000 roles).
+    _state["progress"] = "Re-scoring"
+    rescore_all()
     top = db.q("SELECT id,employer,title,score,score_label FROM jobs WHERE id IN (%s) ORDER BY score DESC LIMIT 10"
                % ",".join("?" * len(new_job_ids)), tuple(new_job_ids)) if new_job_ids else []
     summary = {"top_new": top, **totals}
@@ -263,6 +266,16 @@ def _mark_stale():
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).replace(microsecond=0).isoformat()
     with db.tx() as c:
         c.execute("UPDATE jobs SET status='stale' WHERE status='active' AND last_seen_at < ?", (cutoff,))
+
+
+def ensure_current_scoring() -> int:
+    """Re-score all vacancies once after an upgrade that changed the scoring rules."""
+    if db.get_setting("scoring_version") == matching.SCORING_VERSION:
+        return 0
+    n = rescore_all()
+    db.set_setting("scoring_version", matching.SCORING_VERSION)
+    db.audit("scoring.upgrade", f"version={matching.SCORING_VERSION} rescored={n}", actor="system")
+    return n
 
 
 def rescore_all() -> int:

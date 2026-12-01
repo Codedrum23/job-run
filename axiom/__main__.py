@@ -53,7 +53,7 @@ def main(argv=None):
     elif cmd in ("scan", "rescore", "import-cv"):
         from . import applications, db, registry, scanner, cv
         from .web import _defaults
-        db.get(); registry.seed(); _defaults()
+        db.get(); registry.seed(); _defaults(); scanner.ensure_current_scoring()
         if cmd == "scan":
             print(scanner.run_scan("cli"))
         elif cmd == "rescore":

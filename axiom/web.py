@@ -26,6 +26,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
     registry.seed()
     applications.seed_qa()
     _defaults()
+    scanner.ensure_current_scoring()
 
     app = FastAPI(title="Axiom Careers", docs_url=None, redoc_url=None, openapi_url=None)
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}", f"{host}:{port}"}

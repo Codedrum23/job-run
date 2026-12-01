@@ -324,7 +324,7 @@ def test_experience_hard_caps():
     vp = m.score(_job("Vice President, Securitisation", base), "investment_bank")
     firm = m.score(_job("Securitisation Analyst", base + " We have 30 years experience; our firm has 15 years of experience."), "investment_bank")
     assert ok["score"] >= 70
-    assert far["score"] <= 35 and far["action"] == "Skip" and "out of reach" in " ".join(g["gap"] for g in far["gaps"])
+    assert far["score"] <= 35 and far["action"] == "Too senior — skip" and "out of reach" in " ".join(g["gap"] for g in far["gaps"])
     assert vp["score"] <= 35
     assert firm["years_required"] is None, "employer-history phrases are not candidate requirements"
 
@@ -337,3 +337,30 @@ def test_posting_age_priority():
     assert matching.priority(87, iso(150)) == 67          # stale posting drops below a fresh 80
     assert matching.priority(80, iso(3)) > matching.priority(87, iso(150))
     assert matching.priority(70, None) == 65              # unknown date: small penalty
+
+
+def test_years_parser_phrasings_and_too_senior_action():
+    from axiom.matching import years_required as y
+    assert y("• Two to five years of relevant experience in structured finance")[0] == 2
+    assert y("• 5+ years in structured finance or securitisation")[0] == 5
+    assert y("• 5-10 years experience in leveraged finance")[0] == 5
+    assert y("• Minimum five years' experience within a credit fund")[0] == 5
+    assert y("• 3+ years as a market maker")[0] == 3
+    assert y("• 1-2 years of private equity, top-tier investment banking")[0] == 1
+    for t in ["We have a 25+ year track record", "Paid sabbatical after 4 years", "Must be at least 18 years old",
+              "grown a lot in the last 10 years in the UK", "profitability just 2.5 years after launch"]:
+        assert y(t)[0] is None, t
+    m = matching.Matcher(cv.get_profile())
+    base = "Structure ABS warehouse facilities and waterfalls; loan tapes, CPR, CDR, Python, Excel. "
+    sr = m.score(_job("Securitisation Analyst", base + "• 7-10 years in structured finance"), "investment_bank")
+    assert sr["action"] == "Too senior — skip" and sr["score"] <= 35 and sr["too_senior"]
+    snr = m.score(_job("Senior Structurer", base), "investment_bank")
+    assert snr["score"] <= 52 and not snr["action"].startswith("Apply")
+
+
+def test_scoring_upgrade_rescores_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(scanner, "rescore_all", lambda: calls.append(1) or 7)
+    db.set_setting("scoring_version", -1)
+    assert scanner.ensure_current_scoring() == 7
+    assert scanner.ensure_current_scoring() == 0 and len(calls) == 1

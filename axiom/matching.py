@@ -18,6 +18,8 @@ from . import db
 from .taxonomy import (BACK_OFFICE, CATEGORY_VALUE, DOMAINS, ELIGIBILITY, FRONT_OFFICE_STRONG, FUNCTION_FIT,
                        FUNCTION_LABEL, MIDDLE_OFFICE, OFF_UNIVERSE_TITLE, SENIORITY, SIDE, SKILLS)
 
+# Bump whenever scoring rules change: existing vacancies are re-scored automatically on next start.
+SCORING_VERSION = 5
 WEIGHTS = dict(domain=25, function=15, seniority=18, technical=12, transactions=15, eligibility=5, strategic=10)
 DEFAULT_THRESHOLDS = {"exceptional": 90, "strong": 75, "credible": 60, "stretch": 40}
 
@@ -42,9 +44,21 @@ ASSET_CLASSES = [
     ("Leveraged loans", r"leveraged (?:loan|finance)"), ("Private credit", r"private (?:credit|debt)|direct lending"),
     ("Investment grade", r"investment[- ]grade"), ("High yield", r"high[- ]yield"), ("SRT", r"significant risk transfer|\bsrt\b"),
 ]
-YEARS_RE = re.compile(r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*(\d{1,2}))?\s*\+?\s*years?(?:'|’)?\s*(?:of\s+)?(?:[a-z][a-z\-/&]*\s+){0,3}?(?:experience|exp\b)", re.I)
-# Phrases that describe the employer, not the candidate ("we have 30 years' experience", "our 10 years of experience").
-_EMPLOYER_CONTEXT = re.compile(r"\b(we|we've|our|firm|company|business|history|founded|track record|heritage|team has|has over)\b", re.I)
+_NUMW = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+         "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15}
+_NUM = r"(\d{1,2}|" + "|".join(_NUMW) + r")"
+YEARS_RE = re.compile(
+    r"(?:(?:at least|minimum(?: of)?|min\.?|over|more than|>|≥)\s*)?" + _NUM +
+    r"\s*(?:\+|plus)?\s*(?:\(?\s*(?:-|–|—|to)\s*" + _NUM + r"\s*\)?)?\s*\+?\s*(?:years?|yrs?)(?:'|’)?(?![\w-])", re.I)
+# Words after "N years" that make it a candidate requirement ("5+ years in credit", "3 years as a trader", "of experience").
+_REQ_AFTER = re.compile(r"^\W{0,3}(?:of\s+)?(?:[\w\-/&’']+\s+){0,4}?(?:experience|exp\b)|^\W{0,3}(?:in|within|as|at|on|working|work|post|out of|"
+                        r"of\s+(?:private|investment|banking|credit|structured|relevant|proven|professional|prior|direct|hands|"
+                        r"buy|sell|trading|financial|industry|work|leveraged|fixed|equity|quant))\b", re.I)
+# Phrases about the employer / benefits / age, never a requirement.
+_NOT_REQ = re.compile(r"years? old|year olds|sabbatical|after \d+ years|years? after|in the last|over the (?:last|past)|"
+                      r"track record|anniversar|founded|history|heritage|we've|we have|has grown|for over|been (?:in|around)|"
+                      r"\\bour (?:firm|company|team|business|platform|group|founders?)\\b|(?:firm|company|business|group) has|"
+                      r"\\bvest(?:ing|ed)?\\b|tenure|fixed[- ]term|contract|programme|program\b|rotation|maternity|parental|leave", re.I)
 # Experience tolerance vs the candidate's full-time years.
 YEARS_OK_GAP = 1.5       # e.g. 1.7y candidate: asks of up to ~3y are fine
 YEARS_STRETCH_GAP = 2.5  # asks of ~4y: stretch (capped 60); beyond: out of reach (capped 35, Skip)
@@ -129,13 +143,22 @@ def classify_function(title: str, department: str = "") -> str:
 
 
 def years_required(text: str) -> tuple[int | None, str | None]:
+    """Smallest candidate-experience requirement stated in the advert (lower bound of ranges), per line."""
     best = None
-    for m in YEARS_RE.finditer(text):
-        lo = int(m.group(1))
-        if lo > 25 or _EMPLOYER_CONTEXT.search(text[max(0, m.start() - 45):m.start()]):
-            continue
-        if best is None or lo < best[0]:
-            best = (lo, m.group(0).strip())
+    for line in re.split(r"[\n•▪●]|(?<=[.;])\s+", text or ""):
+        for m in YEARS_RE.finditer(line):
+            lo = m.group(1).lower()
+            lo = _NUMW.get(lo, None) if not lo.isdigit() else int(lo)
+            if lo is None or lo > 25:
+                continue
+            window = line[max(0, m.start() - 40): m.end() + 40]
+            if _NOT_REQ.search(window):
+                continue
+            if not _REQ_AFTER.search(line[m.end(): m.end() + 70]):
+                continue
+            snippet = line[m.start(): m.end() + 45].strip()
+            if best is None or lo < best[0]:
+                best = (lo, re.sub(r"\s+", " ", snippet)[:70])
     return best if best else (None, None)
 
 
@@ -243,6 +266,7 @@ class Matcher:
                      transactions=trans_val, eligibility=eligibility_val, strategic=strat_val)
         raw = sum(WEIGHTS[k] * v for k, v in comps.items())
         caps = []
+        caps_soft = []  # seniority stretch notes: shown as gaps but not material
         if off_universe:
             raw = min(raw, 25); caps.append("Role is outside the finance search universe (title signals non-finance function)")
         if skey == "intern":
@@ -255,17 +279,22 @@ class Matcher:
         if focus == "front_office" and fclass in ("middle", "back") and not off_universe:
             raw = min(raw, 50 if fclass == "middle" else 35)
             caps.append(f"{FUNCTION_LABEL[fclass]} role — outside your front-office target (buy-side / IB structuring)")
+        too_senior = False
         if yreq is not None and self.profile:
             ygap = yreq - self.years
             if ygap > YEARS_STRETCH_GAP:
-                raw = min(raw, 35)
+                raw = min(raw, 35); too_senior = True
                 caps.append(f"Asks for {ytext.split(' exp')[0].strip()} vs your ~{self.years:g}y full-time — out of reach for now")
             elif ygap > YEARS_OK_GAP:
                 raw = min(raw, 60)
         if skey == "vp":
-            raw = min(raw, 35); caps.append(f"{slabel} — typically 6+ years; out of reach at your level")
+            raw = min(raw, 35); too_senior = True; caps.append(f"{slabel} — typically 6+ years; out of reach at your level")
         if skey in ("md", "director"):
-            raw = min(raw, 20); caps.append(f"{slabel} — materially above your experience")
+            raw = min(raw, 20); too_senior = True; caps.append(f"{slabel} — materially above your experience")
+        if skey in ("senior", "manager") and yreq is None:
+            raw = min(raw, 52)
+            gaps_extra = f"{slabel} title with no stated years — these usually want 4–6+ years"
+            caps_soft.append(gaps_extra)
         if domain_val < 0.12 and not off_universe:
             raw = min(raw, 45); caps.append("Little evidence of credit / capital-markets content in the description")
         if material >= 2:
@@ -300,6 +329,8 @@ class Matcher:
             gaps.append({"gap": f"{f['label']}: “{f['evidence']}”", "material": f["material"], "note": f["note"]})
         for c in caps:
             gaps.append({"gap": c, "material": True, "note": ""})
+        for c in caps_soft:
+            gaps.append({"gap": c, "material": False, "note": "Check the advert/recruiter for the real level before investing time"})
 
         evidence = self._evidence(body)
         material_gaps = any(g["material"] for g in gaps)
@@ -311,6 +342,10 @@ class Matcher:
             action = "Stretch — review"
         else:
             action = "Skip"
+        if too_senior:
+            action = "Too senior — skip"
+        elif caps_soft and action.startswith("Apply"):
+            action = "Stretch — review"
         emp_l = (job.get("employer") or "").lower()
         if any(e and e in emp_l for e in self.excluded):
             action = "Current employer"
@@ -325,7 +360,7 @@ class Matcher:
             "material_gaps": material_gaps, "evidence": evidence,
             "positioning": DOMAINS[primary]["hint"] if primary else "Position around modelling rigour and capital-markets execution.",
             "asset_classes": [a for a, p in ASSET_CLASSES if re.search(p, body)],
-            "recommendation": _rec_text(action, score, material_gaps),
+            "recommendation": _rec_text(action, score, material_gaps), "too_senior": too_senior,
         }
 
     def _evidence(self, body: str) -> list[dict]:
@@ -346,6 +381,7 @@ def _rec_text(action, score, material):
         "Apply — tailor": "Worth applying; tailor the CV to the domain points above." + (" Address the material gap explicitly." if material else ""),
         "Stretch — review": "Stretch — apply only if the role is strategically valuable; expect screening risk.",
         "Skip": "Not recommended on current evidence.",
+        "Too senior — skip": "Not recommended — the role asks for materially more experience / seniority than you have today. Revisit in 2–3 years.",
         "Current employer": "Listed by your current employer — excluded from recommendations.",
     }.get(action, "")
 
