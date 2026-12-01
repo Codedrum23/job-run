@@ -1,6 +1,7 @@
 # Axiom Careers
 
-Personal recruitment intelligence & execution workspace. Light, minimal "liquid glass" UI (dark mode via Appearance / `t`). Discovers London vacancies from employer job boards,
+Institutional career-intelligence terminal for a capital-markets professional: dense data grids, command line,
+persistent intelligence panel (design rules: `DESIGN_SYSTEM.md`, mandatory for all UI work). Discovers London vacancies from employer job boards,
 scores them against your CV with an explainable engine, tracks your pipeline, and prepares approval-gated
 application packages. Runs locally on your Mac. No paid services required.
 
@@ -19,9 +20,15 @@ First run creates `.venv/` and installs dependencies (~30s), then opens **http:/
 Stop with `Ctrl+C`. Data lives in `data/` and survives restarts.
 
 First 3 minutes:
-1. **Profile (6)** → upload your CV (PDF/DOCX). Confirm work authorisation, notice period, salary.
-2. **Scan Now** (or `R`) → ~45s, pulls ~600 live London roles from 40+ boards.
-3. **Radar (2)** → `j`/`k` to move, `Enter` to open analysis, `o` to open the application page, `s` shortlist, `p` prepare.
+1. `7` (CV) → upload your CV (PDF/DOCX). Confirm work authorisation, notice period, salary.
+2. `R` → ~45s market scan across 58 boards.
+3. `2` (JOBS) → `J`/`K` rows (intel panel follows), `O` open application page, `S` shortlist, `P` prepare. `Ctrl+K` for commands
+   (`JOBS CLO`, `FIRM PIMCO`, `TODAY`, `SCAN`, `PIPE APR`).
+
+Modules: **HOME** command centre · **JOBS** opportunity monitor (sortable/resizable grid, saved views, bulk actions,
+density modes) · **SCAN** market scanner & source health · **PIPE** board / tracker / approval queue · **FIRM** employer
+intelligence · **NET** (not built — no contact data stored) · **CV** profile & application answers · **INT** interview prep ·
+**RPT** analytics · **SYS** settings, keys, backups, audit · **TODAY** outstanding actions.
 
 Other commands:
 
@@ -56,7 +63,7 @@ axiom/
   ai.py              Optional Claude deep analysis (official SDK, injection-hardened)
   backup.py          Consistent SQLite snapshot + uploads/exports → zip; staged restore
   sources/           Adapter per source type (Greenhouse, Lever, Ashby, SmartRecruiters, Workday, Reed, Adzuna)
-  static/            index.html, app.css, app.js (vanilla JS, no build step, no CDN)
+  static/            index.html, app.css (design tokens), app.js (vanilla JS, no build step, no CDN), fonts/ (IBM Plex, OFL)
 ```
 
 Data flow: `adapter.fetch()` → London filter → cross-source dedup (normalised employer + title + city, then fuzzy

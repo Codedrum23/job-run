@@ -275,6 +275,16 @@ def test_http_security_controls():
     assert s.get(base + "/api/applications/1/export/..%2f..%2faxiom.db").status_code in (400, 404)
     bad = s.post(base + "/api/cv", headers={"X-Axiom": "1"}, files={"file": ("cv.pdf", b"not a pdf", "application/pdf")})
     assert bad.status_code == 400
+    an = s.get(base + "/api/analytics").json()
+    assert {"live", "actions", "pipeline", "scans", "yield", "employers", "age"} <= set(an)
+    assert all(x["kind"] in {"APPROVE", "SUBMIT", "FOLLOW-UP", "INTERVIEW", "REVIEW", "SWEEP", "SOURCE"} for x in an["actions"])
+    firms = s.get(base + "/api/firms").json()
+    assert firms and {"name", "coverage", "active", "live", "relevant", "sources"} <= set(firms[0])
+    assert all(f["coverage"] in {"AUTO", "MANUAL", "AGGREGATOR"} for f in firms)
+    jobs = s.get(base + "/api/jobs?status=all").json()
+    assert jobs and "employer_norm" in jobs[0] and "too_senior" in jobs[0]
+    for asset in ("/static/fonts/ibm-plex-mono-latin-400-normal.woff2", "/static/app.css", "/static/app.js"):
+        assert s.get(base + asset).status_code == 200
     st = s.get(base + "/api/settings").json()
     assert "ANTHROPIC_API_KEY" not in json.dumps(st) or st["secrets"]["anthropic"] in (True, False)
     os.environ["AXIOM_PASSWORD_HASH"] = security.hash_password("a-very-long-password")

@@ -21,6 +21,14 @@ _Last updated: 2026-11-30_
 - [x] New / updated / closed / stale lifecycle; zero-result guard (never mass-closes on a glitch)
 - [x] Daily summary on Command Centre
 
+## Update — institutional terminal redesign ✅
+- [x] Persistent workspace: command bar (CMD line, global FIND, sync, health, alerts, London clock), text nav HOME/JOBS/SCAN/PIPE/FIRM/NET/CV/INT/RPT/SYS/TODAY, resizable intelligence panel, status bar
+- [x] JOBS monitor: resizable & sortable columns, saved views, bulk shortlist/dismiss, duplicate (×N) indicator, EST tagging, compact/expanded density, keyboard navigation
+- [x] New read-only APIs: /api/analytics (HOME, RPT, TODAY), /api/firms (FIRM)
+- [x] New modules: FIRM, INT (from verified data), RPT, TODAY; NET shows an honest 'not built' state
+- [x] DESIGN_SYSTEM.md + CLAUDE.md governance; IBM Plex bundled locally
+- [ ] NET: contact registry & outreach log (backend not built)
+
 ## Update — front-office targeting, coverage & redesign ✅
 - [x] +15 verified boards: Pemberton, Redding Ridge, TPG, EQT, StepStone Private Debt, Lexington, Arini, Aksia, Funding Circle, OakNorth, Liberis, Capital on Tap, Wayflyer, Abound, Moneybox (58 automated total, ~735 London roles)
 - [x] Function classifier (front / FO-adjacent / middle / back) + Side tagging; scoring re-weighted to buy-side & IB structuring; middle/back-office capped; Settings › Role focus
@@ -31,7 +39,7 @@ _Last updated: 2026-11-30_
 - [x] Seniority fix: 'Too senior — skip' action; years parser covers word numbers / 'N years in' / ranges; unstated 'Senior'/'Manager' titles capped; auto re-score on upgrade & after scans
 - [x] Posting date: Posted column + filter + sort, freshness-adjusted priority on Command Centre, 'Posted this week', 90d+ stale warning
 - [x] Command Centre tables fixed-layout (no overlap at 1280–1680px or mobile); long multi-city locations condensed
-- [x] Light minimal liquid-glass UI (frosted surfaces, system type, sentence case), dark glass variant
+- [~] Light liquid-glass UI — superseded by the institutional terminal design system
 - [ ] Workday tenants for large credit managers & banks (KKR, Ares, Carlyle, Barings, Nuveen, Jefferies…) — not discoverable via search; add via Sources once the tenant URL is known
 
 ## Phase 2 — Application productivity ✅ (first cut)

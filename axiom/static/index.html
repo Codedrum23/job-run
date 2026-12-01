@@ -1,51 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB" data-intel="open">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Axiom Careers</title>
+<link rel="preload" href="/static/fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<div id="app">
-  <header>
-    <div class="brand">Axiom<span>Careers</span></div>
-    <nav id="nav">
-      <a href="#command" data-v="command"><kbd>1</kbd>Command</a>
-      <a href="#radar" data-v="radar"><kbd>2</kbd>Radar</a>
-      <a href="#pipeline" data-v="pipeline"><kbd>3</kbd>Pipeline</a>
-      <a href="#approval" data-v="approval"><kbd>4</kbd>Approval</a>
-      <a href="#sources" data-v="sources"><kbd>5</kbd>Sources</a>
-      <a href="#profile" data-v="profile"><kbd>6</kbd>Profile</a>
-      <a href="#settings" data-v="settings"><kbd>7</kbd>Settings</a>
-    </nav>
-    <div class="hdr-r">
-      <span id="scanstate" class="mono muted"></span>
-      <button class="btn pri" id="scanbtn" title="Scan now (R)">Scan Now</button>
-      <button class="btn ghost" id="themebtn" title="Toggle theme (T)">Appearance</button>
-      <button class="btn ghost" id="helpbtn" title="Shortcuts (?)">?</button>
+<div id="term">
+  <header id="cmdbar">
+    <div class="ident">AXIOM<span>CAREERS</span></div>
+    <div class="cmdbox" id="cmdwrap"><label for="cmd">CMD&gt;</label><input id="cmd" autocomplete="off" spellcheck="false" placeholder="JOBS CLO · FIRM PIMCO · TODAY  (Ctrl+K)"><div class="dropdown" id="cmddd"></div></div>
+    <div class="cmdbox search" id="srchwrap"><label for="srch">FIND</label><input id="srch" autocomplete="off" spellcheck="false" placeholder="Employer, role, asset class…"><div class="dropdown" id="srchdd"></div></div>
+    <div class="cmd-r">
+      <span id="sync" title="Data synchronisation"></span>
+      <span id="health" class="hide-m" title="System health"></span>
+      <button class="btnbar" id="alerts" title="Outstanding actions (TODAY)"></button>
+      <span class="clock" id="clock" title="London time"></span>
     </div>
   </header>
-  <main id="main"></main>
-  <footer><span id="ft-scan"></span><span id="ft-src"></span><span class="grow"></span><span>Local · 127.0.0.1</span><span>Press ? for shortcuts</span></footer>
+  <nav id="lnav"></nav>
+  <main id="ws"></main>
+  <div id="split" title="Drag to resize"></div>
+  <aside id="intel"></aside>
+  <footer id="status"></footer>
 </div>
-<aside class="panel" id="panel"></aside>
-<div class="help" id="help"><div>
-  <div class="sec-h">Keyboard shortcuts</div>
-  <table>
-    <tr><td>1–7</td><td>Switch section</td></tr>
-    <tr><td>/</td><td>Search vacancies</td></tr>
-    <tr><td>j / k</td><td>Next / previous row</td></tr>
-    <tr><td>Enter</td><td>Open analysis</td></tr>
-    <tr><td>o</td><td>Open application page</td></tr>
-    <tr><td>s</td><td>Shortlist</td></tr>
-    <tr><td>p</td><td>Prepare application</td></tr>
-    <tr><td>x</td><td>Dismiss / restore</td></tr>
-    <tr><td>R</td><td>Scan now</td></tr>
-    <tr><td>t</td><td>Toggle theme</td></tr>
-    <tr><td>Esc</td><td>Close panel</td></tr>
-  </table>
+<div class="modal" id="help"><div>
+  <div class="pnl"><div class="ph">KEYBOARD &amp; COMMANDS<span class="r"><button class="btn ghost" id="helpx">ESC</button></span></div>
+  <div class="pb"><table id="helptbl"></table></div></div>
 </div></div>
 </body>
 </html>

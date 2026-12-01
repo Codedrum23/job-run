@@ -119,7 +119,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
     def jobs(status: str = "active", include_dismissed: bool = False):
         if status not in ("active", "closed", "stale", "all"):
             raise HTTPException(400, "bad status")
-        sql = ("SELECT j.id,j.employer,j.title,j.location,j.division,j.seniority,j.asset_class,j.salary,j.posted_at,"
+        sql = ("SELECT j.id,j.employer,j.employer_norm,j.title,j.location,j.division,j.seniority,j.asset_class,j.salary,j.posted_at,"
                "j.first_seen_at,j.last_seen_at,j.status,j.score,j.score_label,j.recommended_action,j.adjacent,j.apply_url,"
                "j.apply_is_direct,j.dismissed,j.primary_source,a.stage, a.id app_id, j.score_detail, "
                "(SELECT count(*) FROM job_sources s WHERE s.job_id=j.id) n_sources "
@@ -135,6 +135,8 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
             d = json.loads(r.pop("score_detail") or "{}")
             r["function"] = d.get("function", "unclear")
             r["side"] = d.get("side", "Other")
+            r["domain"] = d.get("primary_domain")
+            r["too_senior"] = bool(d.get("too_senior"))
         return rows
 
     @app.get("/api/jobs/{job_id}")
@@ -491,6 +493,145 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
     def audit_log():
         return db.q("SELECT * FROM audit_log ORDER BY id DESC LIMIT 300")
 
+    # ------------------------------------------------------------------ analytics (read-only aggregates)
+    def _window():
+        window = int(db.get_setting("max_posting_age_days", 14) or 0)
+        baseline = (db.q1("SELECT min(first_seen_at) b FROM jobs") or {}).get("b")
+        return window, baseline
+
+    @app.get("/api/analytics")
+    def analytics():
+        from collections import Counter
+        window, baseline = _window()
+        th = matching.thresholds()
+        rows = db.q("SELECT id,employer,title,score,posted_at,first_seen_at,primary_source,dismissed,score_detail "
+                    "FROM jobs WHERE status='active'")
+        for r in rows:
+            d = json.loads(r.pop("score_detail") or "{}")
+            r["domain"] = d.get("primary_domain") or "Unclassified"
+            r["function"] = d.get("function", "unclear")
+            r["side"] = d.get("side", "Other")
+            r["in_window"] = matching.within_window(r["posted_at"], r["first_seen_at"], window, baseline)
+            r["age"] = matching.age_days(r["posted_at"])
+        live = [r for r in rows if r["in_window"] and not r["dismissed"]]
+        fo = db.get_setting("function_focus", "front_office") == "front_office"
+        relevant = [r for r in live if (r["score"] or 0) >= th["stretch"] and (not fo or r["function"] in ("front", "front_adjacent"))]
+        today = datetime.now(timezone.utc).date().isoformat()
+
+        def top_counts(items, key, n=10):
+            return [{"label": k, "n": v} for k, v in Counter(key(r) for r in items).most_common(n)]
+
+        def bucket(a):
+            if a is None:
+                return "Undated"
+            return "0–1d" if a <= 1 else "2–7d" if a <= 7 else "8–14d" if a <= 14 else "15–30d" if a <= 30 else "31–90d" if a <= 90 else "90d+"
+
+        age_order = ["0–1d", "2–7d", "8–14d", "15–30d", "31–90d", "90d+", "Undated"]
+        age_c = Counter(bucket(r["age"]) for r in rows)
+        hist = Counter(min(9, (r["score"] or 0) // 10) for r in live)
+        apps = db.q("SELECT a.id,a.stage,a.submitted_at,a.updated_at,a.approved_at,j.employer,j.title,j.id job_id FROM applications a JOIN jobs j ON j.id=a.job_id")
+        stage_c = Counter(a["stage"] for a in apps)
+        submitted_ever = sum(1 for a in apps if a["submitted_at"])
+        interviewed = {r["application_id"] for r in db.q("SELECT DISTINCT application_id FROM app_events WHERE event='stage' AND detail LIKE '%→ interview%'")}
+        interviewed |= {a["id"] for a in apps if a["stage"] in ("interview", "offer")}
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).replace(microsecond=0).isoformat()
+        followups = [a for a in apps if a["stage"] == "submitted" and (a["submitted_at"] or "") < cutoff and (a["updated_at"] or "") < cutoff]
+        interviews = [a for a in apps if a["stage"] == "interview"]
+        scans = list(reversed(db.q("SELECT id,started_at,finished_at,trigger,status,sources_ok,sources_failed,new_jobs,updated_jobs,closed_jobs "
+                                   "FROM scan_runs WHERE status!='running' ORDER BY id DESC LIMIT 30")))
+        srcs = db.q("SELECT key,name,kind,status,jobs_last,london_last,enabled,manual_checked_at FROM sources")
+        live_by_src = Counter(r["primary_source"] for r in live)
+        rel_by_src = Counter(r["primary_source"] for r in relevant)
+        yield_rows = sorted(({"name": s["name"], "kind": s["kind"], "status": s["status"], "fetched": s["jobs_last"],
+                              "london": s["london_last"], "live": live_by_src.get(s["key"], 0), "relevant": rel_by_src.get(s["key"], 0)}
+                             for s in srcs if s["kind"] != "manual" and s["enabled"]), key=lambda x: (-x["relevant"], -x["live"]))
+        shortlisted_ids = {a["job_id"] for a in apps}
+        actions = []
+        for a in apps:
+            if a["stage"] == "awaiting_approval":
+                actions.append({"kind": "APPROVE", "label": f"Review & approve: {a['title']} — {a['employer']}", "app": a["id"], "job": a["job_id"]})
+            elif a["stage"] == "approved":
+                actions.append({"kind": "SUBMIT", "label": f"Approved, not yet submitted: {a['title']} — {a['employer']}", "app": a["id"], "job": a["job_id"]})
+        for a in followups:
+            actions.append({"kind": "FOLLOW-UP", "label": f"No response 7d+: {a['title']} — {a['employer']}", "app": a["id"], "job": a["job_id"]})
+        for a in interviews:
+            actions.append({"kind": "INTERVIEW", "label": f"Prepare: {a['title']} — {a['employer']}", "app": a["id"], "job": a["job_id"]})
+        for r in sorted(relevant, key=lambda r: -(r["score"] or 0)):
+            if (r["score"] or 0) >= th["credible"] and r["id"] not in shortlisted_ids and r["function"] in ("front", "front_adjacent"):
+                actions.append({"kind": "REVIEW", "label": f"Fit {r['score']}: {r['title']} — {r['employer']}", "job": r["id"]})
+        unchecked = sum(1 for s in srcs if s["kind"] == "manual" and s["enabled"] and not (s["manual_checked_at"] or "").startswith(today))
+        if unchecked:
+            actions.append({"kind": "SWEEP", "label": f"{unchecked} manual-sweep sources not checked today", "view": "scan"})
+        failing = [s["name"] for s in srcs if s["enabled"] and s["status"] == "error"]
+        if failing:
+            actions.append({"kind": "SOURCE", "label": f"{len(failing)} source(s) failing: " + ", ".join(failing[:4]), "view": "scan"})
+        return {
+            "window": window, "active": len(rows), "live": len(live), "relevant": len(relevant),
+            "new_today": sum(1 for r in rows if (r["first_seen_at"] or "").startswith(today)),
+            "high": sum(1 for r in live if (r["score"] or 0) >= th["strong"]),
+            "employers": top_counts(relevant, lambda r: r["employer"], 12),
+            "domains": top_counts(relevant, lambda r: r["domain"], 10),
+            "functions": top_counts(live, lambda r: r["function"], 6),
+            "sides": top_counts(relevant, lambda r: r["side"], 8),
+            "age": [{"label": k, "n": age_c.get(k, 0)} for k in age_order],
+            "score_hist": [{"label": f"{i*10}–{i*10+9}", "n": hist.get(i, 0)} for i in range(10)],
+            "pipeline": [{"label": st, "n": stage_c.get(st, 0)} for st in applications.STAGES],
+            "submitted": submitted_ever, "interviewed": len(interviewed),
+            "conversion": round(100 * len(interviewed) / submitted_ever) if submitted_ever else None,
+            "followups": followups, "interviews": interviews, "scans": scans, "yield": yield_rows,
+            "actions": actions, "thresholds": th,
+        }
+
+    @app.get("/api/firms")
+    def firms():
+        from collections import defaultdict
+        window, baseline = _window()
+        th = matching.thresholds()
+        srcs = db.q("SELECT key,name,employer,category,kind,status,careers_url,enabled,manual_checked_at,last_success_at FROM sources")
+        src_by_key = {s["key"]: s for s in srcs}
+        firms_: dict = defaultdict(lambda: {"names": defaultdict(int), "active": 0, "live": 0, "relevant": 0, "best": 0,
+                                            "scores": [], "sources": {}, "apps": 0, "last_seen": None, "category": None})
+        fo = db.get_setting("function_focus", "front_office") == "front_office"
+        for j in db.q("SELECT j.id,j.employer,j.employer_norm,j.score,j.posted_at,j.first_seen_at,j.last_seen_at,j.primary_source,"
+                      "json_extract(j.score_detail,'$.function') fn,"
+                      "(SELECT count(*) FROM applications a WHERE a.job_id=j.id) napp FROM jobs j WHERE j.status='active'"):
+            f = firms_[j["employer_norm"]]
+            f["names"][j["employer"]] += 1
+            f["active"] += 1
+            f["apps"] += j["napp"]
+            if matching.within_window(j["posted_at"], j["first_seen_at"], window, baseline):
+                f["live"] += 1
+                if (j["score"] or 0) >= th["stretch"] and (not fo or j["fn"] in ("front", "front_adjacent")):
+                    f["relevant"] += 1
+            f["best"] = max(f["best"], j["score"] or 0)
+            f["scores"].append(j["score"] or 0)
+            f["last_seen"] = max(f["last_seen"] or "", j["last_seen_at"] or "")
+            s = src_by_key.get(j["primary_source"])
+            if s:
+                f["sources"][s["key"]] = s
+                f["category"] = f["category"] or s["category"]
+        for s in srcs:
+            if not s["employer"]:
+                continue
+            f = firms_[scanner.norm_employer(s["employer"])]
+            f["names"][s["employer"]] += 0
+            f["sources"][s["key"]] = s
+            f["category"] = f["category"] or s["category"]
+        out = []
+        from .taxonomy import SIDE
+        for norm, f in firms_.items():
+            name = max(f["names"].items(), key=lambda kv: kv[1])[0] if f["names"] else norm
+            top = sorted(f["scores"], reverse=True)[:5]
+            srcl = list(f["sources"].values())
+            out.append({"norm": norm, "name": name, "category": f["category"] or "other", "side": SIDE.get(f["category"] or "", "Other"),
+                        "active": f["active"], "live": f["live"], "relevant": f["relevant"], "best": f["best"],
+                        "avg_top": round(sum(top) / len(top)) if top else None, "apps": f["apps"], "last_seen": f["last_seen"],
+                        "coverage": "AUTO" if any(x["kind"] != "manual" for x in srcl) else ("MANUAL" if srcl else "AGGREGATOR"),
+                        "sources": [{"key": x["key"], "kind": x["kind"], "status": x["status"], "url": x["careers_url"],
+                                     "enabled": x["enabled"], "checked": x["manual_checked_at"]} for x in srcl]})
+        out.sort(key=lambda f: (-f["relevant"], -f["best"], f["name"]))
+        return out
+
     return app
 
 
@@ -505,5 +646,5 @@ def _defaults():
 
 LOGIN_HTML = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Axiom Careers — Sign in</title><link rel=stylesheet href=/static/app.css></head>
-<body class=login><form method=post action=/login class=loginbox><div class=brand>Axiom<span>Careers</span></div>
+<body class=login><form method=post action=/login class=loginbox><div class=ident>AXIOM<span>CAREERS</span></div>
 <!--err--><input type=password name=password placeholder=Password autofocus required><button>Sign in</button></form></body></html>"""
