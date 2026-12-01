@@ -21,7 +21,13 @@ _Last updated: 2026-11-30_
 - [x] New / updated / closed / stale lifecycle; zero-result guard (never mass-closes on a glitch)
 - [x] Daily summary on Command Centre
 
-## Update — institutional terminal redesign ✅
+## Update — design restored + command palette ✅
+- [x] Restored the light liquid-glass UI (owner preference: more trusted, easier to read); terminal redesign archived on branch `archive/terminal-ui`
+- [x] Command palette (Ctrl/⌘+K or `:`) with real commands + vacancy search
+- [x] Stale-server protection: `/api/version` handshake + restart banner; `./run.sh restart|stop`; busy-port guard; dependency re-sync
+- [x] DESIGN_SYSTEM.md / CLAUDE.md now govern the glass design
+
+## Archived — institutional terminal redesign (branch `archive/terminal-ui`)
 - [x] Persistent workspace: command bar (CMD line, global FIND, sync, health, alerts, London clock), text nav HOME/JOBS/SCAN/PIPE/FIRM/NET/CV/INT/RPT/SYS/TODAY, resizable intelligence panel, status bar
 - [x] JOBS monitor: resizable & sortable columns, saved views, bulk shortlist/dismiss, duplicate (×N) indicator, EST tagging, compact/expanded density, keyboard navigation
 - [x] New read-only APIs: /api/analytics (HOME, RPT, TODAY), /api/firms (FIRM)
@@ -39,7 +45,7 @@ _Last updated: 2026-11-30_
 - [x] Seniority fix: 'Too senior — skip' action; years parser covers word numbers / 'N years in' / ranges; unstated 'Senior'/'Manager' titles capped; auto re-score on upgrade & after scans
 - [x] Posting date: Posted column + filter + sort, freshness-adjusted priority on Command Centre, 'Posted this week', 90d+ stale warning
 - [x] Command Centre tables fixed-layout (no overlap at 1280–1680px or mobile); long multi-city locations condensed
-- [~] Light liquid-glass UI — superseded by the institutional terminal design system
+- [x] Light liquid-glass UI (frosted surfaces, system type, sentence case), dark glass variant — current design
 - [ ] Workday tenants for large credit managers & banks (KKR, Ares, Carlyle, Barings, Nuveen, Jefferies…) — not discoverable via search; add via Sources once the tenant URL is known
 
 ## Phase 2 — Application productivity ✅ (first cut)

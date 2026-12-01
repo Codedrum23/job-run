@@ -283,7 +283,7 @@ def test_http_security_controls():
     assert all(f["coverage"] in {"AUTO", "MANUAL", "AGGREGATOR"} for f in firms)
     jobs = s.get(base + "/api/jobs?status=all").json()
     assert jobs and "employer_norm" in jobs[0] and "too_senior" in jobs[0]
-    for asset in ("/static/fonts/ibm-plex-mono-latin-400-normal.woff2", "/static/app.css", "/static/app.js"):
+    for asset in ("/static/app.css", "/static/app.js", "/api/version"):
         assert s.get(base + asset).status_code == 200
     st = s.get(base + "/api/settings").json()
     assert "ANTHROPIC_API_KEY" not in json.dumps(st) or st["secrets"]["anthropic"] in (True, False)

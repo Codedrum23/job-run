@@ -1,156 +1,94 @@
-# Axiom Careers — Design System (Institutional Terminal)
+# Axiom Careers — Design System (Light Minimal · Liquid Glass)
 
-**Status: mandatory.** Every page, component, feature and future redesign must comply. This document overrides
-personal taste, framework defaults and "modern SaaS" conventions. If a change cannot comply, stop and raise it —
-do not ship a deviation.
+**Status: mandatory for all UI work.** This is the owner's chosen design (restored 2 Dec 2026 after trialling an
+institutional-terminal redesign, which is archived on branch `archive/terminal-ui`). Do not drift towards a different
+visual language — including the terminal look — unless the owner explicitly asks.
 
-Reference: the information density and discipline of an institutional trading terminal (Bloomberg-style fixed-income
-monitors, bank execution software, PM systems). Reference only — never reproduce any vendor's branding, logos,
-assets or proprietary layouts.
-
-One sentence governs everything: **this is an operational tool for identifying opportunities and executing on them.**
-Every pixel must serve a function.
+Guiding idea: **calm, readable, Apple-like clarity over a dense, finance-grade data model.** Readability first;
+density second; decoration never.
 
 ---
 
-## 1. Non-negotiable rules
+## 1. Principles
 
-| Never | Instead |
-|---|---|
-| Gradients (linear, radial, mesh) | Flat token colours |
-| Glassmorphism, `backdrop-filter`, translucency for effect | Opaque panels (`--bg-1/2`) |
-| Border radius > 2px; pill badges | Square corners; compact text status labels |
-| Floating cards, drop shadows for depth | 1px `--line` borders; panels tile edge-to-edge |
-| Oversized type, hero headings, welcome messages | 12–13px data, 16–20px page headings max |
-| Decorative whitespace, illustrations, icons-as-decoration, emoji | Data |
-| Purple / pastel palettes, light theme | The colour tokens below (dark only) |
-| Animations beyond functional feedback (cursor blink, none on navigation) | Instant state changes |
-| Mock / placeholder data in production views | Real data, or an explicit empty / "not built" state |
-| Simulated functionality (buttons or commands that do nothing real) | Only wire controls to real endpoints |
+1. **Readable first.** System sans type, sentence case labels, comfortable line height. Data stays dense (tables, not cards of prose).
+2. **Glass is a surface, not an effect.** Frosted panels separate layers; they never carry meaning on their own.
+3. **Colour means something.** Blue = action/selection; green/amber/red = status and fit; everything else is neutral.
+4. **Truthful UI.** Never fabricate data. Missing values show as missing ("Not stated", "—"). Mock data only in tests.
+   No simulated controls: every button and command calls real functionality.
+5. **Keyboard-capable.** Every primary action has a shortcut or a command-palette route.
 
-## 2. Colour tokens (`axiom/static/app.css :root`)
+## 2. Tokens (`axiom/static/app.css :root`, dark variant in `:root[data-theme=dark]`)
 
-All colours MUST be referenced via tokens. Hard-coded hex values outside `:root` are a review failure
-(exception: `#000` text on amber, SVG stroke mirroring `--acc`).
-
-| Token | Value | Use |
+| Token | Light | Use |
 |---|---|---|
-| `--bg-0` | `#080808` | Primary background, workspace, inputs |
-| `--bg-1` | `#111111` | Secondary background: command bar, nav, panel headers, grid headers |
-| `--bg-2` | `#161616` | Panel background, intel panel |
-| `--bg-3` | `#1d1d1d` | Row hover |
-| `--line` | `#303030` | Borders & dividers |
-| `--line-soft` | `#222222` | Row separators |
-| `--tx-0` | `#E0E0E0` | Primary text |
-| `--tx-1` | `#909090` | Secondary text, labels |
-| `--tx-2` / `--ina` | `#555555` | Inactive, disabled, tertiary |
-| `--acc` | `#FF9900` | **Identity.** Page/panel titles, selection, primary action, focus |
-| `--acc-dim` | `#3a2600` | Selected row / active nav background (solid) |
-| `--pos` | `#00C853` | Positive state only (OK, interview, offer, high match) |
-| `--neg` | `#FF4444` | Negative state only (failure, rejection, material gap) |
-| `--inf` | `#40A9FF` | Informational (review, applied, links, estimates) |
+| `--wash` + `--bg` | soft multi-radial wash over `#f4f5f8` | Page background only (subtle, fixed) |
+| `--glass` | `rgba(255,255,255,.58)` | Panels, cards, tables |
+| `--glass-strong` | `rgba(255,255,255,.80)` | Header, sheet, palette, sticky table headers |
+| `--glass-edge` / `--glass-hi` | white edge + inset highlight | Glass edge definition |
+| `--blur` | `saturate(180%) blur(22px)` | All glass surfaces |
+| `--hair` / `--hair2` | 7% / 12% ink | Row separators / control borders |
+| `--fill` | 10% grey | Segmented controls, chips, quiet fills |
+| `--fg` / `--fg2` / `--fg3` | `#1d1d1f` / `#4b4b50` / `#86868b` | Text hierarchy |
+| `--acc` | `#0071e3` | Primary action, selection, links, focus |
+| `--pos` / `--neg` / `--warn` / `--info` / `--adj` | green / red / amber / blue / violet | Status semantics only |
+| `--s-exc … --s-low` | green → grey | Fit-score bands |
+| `--r-lg` / `--r-md` / `--r-sm` | 18 / 13 / 9px | Panels / cards & tables / inner elements |
 
-Green and red communicate **meaningful status changes** — never decoration, never brand colour.
+Hex values outside `:root` are not allowed. Dark mode must be maintained for every new component.
+Always keep the `@supports not (backdrop-filter)` fallback working (opaque surfaces).
 
 ## 3. Typography
 
-- **IBM Plex Mono** (bundled in `axiom/static/fonts/`, OFL) — data, numbers, tables, commands, metrics, labels, UI chrome.
-- **IBM Plex Sans** — reading-intensive prose only: job descriptions, CV bullets, cover letters, recommendations.
-- No CDN fonts (CSP is `'self'` only). Fallbacks: `ui-monospace, Menlo` / system sans.
+- `--font`: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", …` — everything.
+- `--mono` only for hashes / identifiers.
+- Base 13px / 1.5. Section headings 14px 600. Sheet titles 19px 650. KPI values 26px 600. Nothing larger.
+- Sentence case everywhere (no ALL-CAPS labels). Tabular numerals for numbers (`.num`).
 
-| Role | Size | Notes |
-|---|---|---|
-| Data / table cell | 12px (13px expanded density) | `font-variant-numeric: tabular-nums` globally |
-| Small / meta / status | 10–11px | Uppercase for labels |
-| Panel heading (`.pnl > .ph`) | 12px, 600, uppercase, `letter-spacing:.06em`, `--acc` | |
-| Page heading (`.ptitle h1`) | 16px, 600, `--acc` | Max 20px anywhere |
-| Metric value (`.m .v`) | 18px, 500 | The largest number on screen |
-| Line height | 1.35 (prose 1.45–1.5) | Compact |
+## 4. Layout
 
-Numbers right-aligned in numeric columns (`.n`). Column alignment must be consistent across rows.
-
-## 4. Layout architecture (persistent workspace)
-
-```
-┌ #cmdbar  IDENT │ CMD> command line │ FIND global search │ SYNC │ HEALTH │ ALRT │ LONDON CLOCK ┐
-├ #lnav ─┬─ #ws (central workspace) ────────────────┬─ #split ─┬─ #intel (contextual panel) ──┤
-│ HOME 1 │ .ptitle  PAGE CODE · description · acts  │  drag to │ Selected job / app / firm /  │
-│ JOBS 2 │ .tbar    filters                         │  resize  │ prep sheet. Updates in place │
-│ …      │ data grid / panels                       │          │ — never navigates away.      │
-├────────┴──────────────────────────────────────────┴──────────┴──────────────────────────────┤
-└ #status  LAST SCAN │ SOURCES OK/FAIL/KEY/MAN │ NEW / LIVE │ PENDING │ ERR │ KEYS              ┘
-```
-
-- Grid: `#term` CSS grid, heights `--cmd-h` 30px / `--status-h` 22px; nav `--nav-w`; intel `--intel-w` (user-resizable, persisted).
-- Navigation is text codes + label + shortcut: `HOME JOBS SCAN PIPE FIRM NET CV INT RPT SYS` (keys 1–0) and `TODAY` (T). Collapsible (`[`).
-- Intel panel toggles with `]`; on ≤900px it becomes a full-screen overlay opened by selection.
-- New modules get a nav code (≤5 uppercase letters), a route, a `ptitle`, and must render into `#ws` / `#intel` — never modal pages.
+- Floating glass **header**: brand · segmented nav (Command 1 · Radar 2 · Pipeline 3 · Approval 4 · Sources 5 · Profile 6 · Settings 7)
+  · command pill (`Ctrl K`) · Scan Now · Appearance · Help.
+- **Main** scrolls; **footer** shows last scan and source health.
+- **Detail sheet** (`.panel`) slides over the right side for a vacancy or application; never navigates away.
+- **Command palette** (`.palette`) centred overlay: `Ctrl/⌘+K` or `:`.
+- Grids: `.kpis` (auto-fill cards), `.cols` (two columns, single below 1100px), `.split` (list + detail).
 
 ## 5. Components
 
-| Component | Class | Rules |
-|---|---|---|
-| Panel | `.pnl > .ph + .pb` | 1px border, 22px header, uppercase amber title, optional `.sub` and right actions. Panels tile in `.grid.g2/.g3/.g4` with 6px gaps. |
-| Page title | `.ptitle` | Sticky, 28px, code in amber + description + right-aligned actions. |
-| Metric strip | `.mstrip > .m` | Dense label / value / detail cells; sparklines inline. No large KPI cards. |
-| Data grid | `.dg` (via `dg()` helper or the JOBS grid) | Fixed layout, sticky header, 21px rows (27px expanded), zebra `#0c0c0c`, selected row = `--acc-dim` + 2px amber inset. Ellipsis, never wrap (except `.wrap` text cells). |
-| Toolbar | `.tbar > .grp` | Compact 20px controls, grouped with dividers. |
-| Button | `.btn` / `.btn.pri` / `.btn.ghost` | 20px, square, uppercase 11px. One `.pri` (amber) per context. |
-| Input | native inputs | 20px, `--bg-0`, 1px `--line`, amber focus border. |
-| Bars / charts | `.hb`, `.vbars`, `spark()` | Flat fills, no gradients, no animation, axis labels in `--tx-2`. |
-| Notes | `.note(.neg/.pos/.inf)` | 2px left rule, used for warnings/recommendations only. |
-| Intel section | `.is > .ish + .isb` | Uppercase amber heading, dense key/value (`.kv`). |
+| Component | Rules |
+|---|---|
+| Card / KPI (`.kpi`) | Glass, `--r-md`, label 12px `--fg3`, value 26px. Clickable cards lift 1px on hover. |
+| Table (`table.t`) | Glass container, sticky header, 7×11px cells, hairline rows, ellipsis. `.fixed` variant (fixed layout + colgroup) wherever tables share a row with other panels — tables must never overflow their column. |
+| Pill (`.pill`) | Tinted background (`color-mix` 12–15%), no border, 11px. Status/fit/provenance only. |
+| Buttons | `.btn` glass pill; `.btn.pri` solid accent with soft accent shadow; `.btn.ghost` quiet. One primary per context. |
+| Inputs | Glass-strong, `10px` radius, accent focus ring (4px `--acc-soft`). |
+| Notice (`.notice`) | Glass card with a 3px coloured rule (info/ok/warn/err). |
+| Sheet (`.panel`) | 22px radius, near-opaque (`.965`) so content behind never ghosts through. |
+| Palette | Glass-strong box, 16px input, sections "Commands" / "Vacancies", ↑↓ Enter Tab Esc. |
+| Score | `.score` = bar + number coloured by band. Never show a score without its band colour. |
 
-### Status system (compact uppercase text — never pills)
+## 6. Command palette contract
 
-| Label | Colour | Mapping |
-|---|---|---|
-| NEW | amber | First seen today, no application |
-| REVIEW | blue | preparing / awaiting approval / approved |
-| SHORTLISTED | amber | shortlisted |
-| APPLIED | blue | submitted (verified/confirmed) |
-| INTERVIEW | green | interview |
-| OFFER | green | offer |
-| REJECTED | red | rejected |
-| ARCHIVED | grey | withdrawn / dismissed / closed |
-
-Source health uses the same vocabulary: OK (green) · FAIL (red) · NEEDS KEY (amber) · PENDING / MANUAL (grey).
-
-### Data provenance (truthfulness is a design requirement)
-
-- Never fabricate missing compensation, dates, seniority or details — render `—` / "Not stated by source".
-- Aggregator-estimated values carry an `EST` tag (blue). AI output is labelled **AI-GENERATED**.
-- Merged duplicates show `×N` in SOURCE. Undated postings show `N/A`, not a guessed age.
-- Modules without a backend show an explicit **MODULE NOT BUILT** state (see NET) — never simulated content.
-
-## 6. Interaction
-
-- Keyboard-first: `Ctrl+K`/`:` command line · `/` filter or find · `1–0` nav · `T` today · `J/K`/arrows rows (intel follows) ·
-  `Enter` open · `Space` bulk select · `O` open application · `S` shortlist · `P` prepare · `X` dismiss · `R` scan ·
-  `D` density · `[` nav · `]` intel · `?` help · `Esc` close.
-- Commands must execute real functionality: `HOME`, `JOBS <terms>`, `SCAN` (runs a scan), `PIPE [BOARD|TRACK|APR]`, `APR`,
-  `FIRM <name>`, `NET`, `CV`, `INT`, `RPT`, `SYS`, `TODAY`, `DENSITY`, `HELP`. Unknown commands error visibly.
-- Persistent per-viewer state (filters, sort, column widths, saved views, density, panel widths) lives in `localStorage` only.
-- Loading state: single-line `LOADING …` with cursor blink. No skeletons, spinners, or page transitions.
+Commands must execute real functionality only: `HOME`, `JOBS <terms>`, `FIRM <name>`, `NEW`, `FRESH`, `STRONG`, `SCAN`,
+`PIPE`, `APR`, `SOURCES`, `CV`, `SYS`, `THEME`, `HELP`. Unmatched text searches vacancies (opens the detail sheet).
+New features add a command here when they introduce a new view or primary action.
 
 ## 7. Responsiveness
 
-Desktop-first (≥1280px). ≤1180px: narrower nav/intel, sync/health move to status bar only. ≤900px: single column,
-horizontal nav strip, intel as overlay, toolbars wrap; grids scroll horizontally inside their container — the page
-itself never scrolls sideways.
+Desktop first; verify at 1600, 1440, 1280, 1024 and 390px. Below 760px: nav labels compress, the palette pill collapses to
+its shortcut, sheets become full-width. The page itself must never scroll horizontally; wide tables scroll inside their container.
 
 ## 8. Security constraints that shape UI code
 
-- CSP `default-src 'self'`: no inline scripts, no inline `style=""` attributes (use the `h()` helper's CSSOM `style`),
-  no external fonts/scripts/images.
-- All external text is rendered as text nodes (`h()`), links pass `safeUrl()` (http/https only).
+CSP `default-src 'self'`: no inline scripts, no `style=""` attributes (use the `h()` helper's CSSOM `style`), no external
+fonts/scripts. External text is rendered only as text nodes; links pass `safeUrl()`.
 
-## 9. Review checklist (every PR / change)
+## 9. Review checklist
 
-- [ ] Only tokens used for colour; no gradient, blur, shadow-for-depth, radius > 2px, pill
-- [ ] Plex Mono for data/UI, Plex Sans only for prose; sizes within §3
-- [ ] Renders inside the persistent workspace; selection updates `#intel` in place
-- [ ] Status labels use §5 vocabulary and colours
-- [ ] No mock data, no simulated controls; missing data shown as missing
-- [ ] Keyboard path exists for the primary action
-- [ ] Verified at 1600, 1280, 1024 and 390px with zero console errors and no page-level horizontal scroll
+- [ ] Tokens only; works in light **and** dark; blur fallback intact
+- [ ] Sentence case, system font, sizes within §3
+- [ ] Tables cannot overflow their column; no page-level horizontal scroll at 390px
+- [ ] Missing data shown as missing; no mock data; no simulated controls
+- [ ] Primary action reachable by keyboard / palette
+- [ ] Browser-checked at the widths in §7 with zero console errors
