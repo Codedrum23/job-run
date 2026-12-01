@@ -79,6 +79,11 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
                     "WHERE status='active' AND dismissed=0 AND recommended_action!='Current employer' AND score>=?", (th["stretch"],))
         if db.get_setting("function_focus", "front_office") == "front_office":
             cand = [j for j in cand if j["function"] in ("front", "front_adjacent")]
+        window = int(db.get_setting("max_posting_age_days", 14) or 0)
+        baseline = (db.q1("SELECT min(first_seen_at) b FROM jobs") or {}).get("b")
+        cand = [j for j in cand if matching.within_window(j["posted_at"], j["first_seen_at"], window, baseline)]
+        in_window = sum(1 for r in db.q("SELECT posted_at, first_seen_at FROM jobs WHERE status='active' AND dismissed=0")
+                        if matching.within_window(r["posted_at"], r["first_seen_at"], window, baseline))
         for j in cand:
             j["age_days"] = matching.age_days(j["posted_at"])
             j["priority"] = matching.priority(j["score"], j["posted_at"])
@@ -88,8 +93,8 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         return {
             "new_today": one("SELECT count(*) n FROM jobs WHERE first_seen_at>=? AND status='active' AND dismissed=0", (today,)),
             "new_today_relevant": one("SELECT count(*) n FROM jobs WHERE first_seen_at>=? AND status='active' AND score>=? AND dismissed=0", (today, th["stretch"])),
-            "high_alignment": one("SELECT count(*) n FROM jobs WHERE status='active' AND score>=? AND dismissed=0", (th["strong"],)),
-            "credible": one("SELECT count(*) n FROM jobs WHERE status='active' AND score>=? AND dismissed=0", (th["credible"],)),
+            "high_alignment": sum(1 for j in cand if j["score"] >= th["strong"]),
+            "credible": sum(1 for j in cand if j["score"] >= th["credible"]),
             "active": one("SELECT count(*) n FROM jobs WHERE status='active'"),
             "awaiting_approval": one("SELECT count(*) n FROM applications WHERE stage='awaiting_approval'"),
             "approved": one("SELECT count(*) n FROM applications WHERE stage='approved'"),
@@ -105,7 +110,8 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
             "scan_state": scanner.state(), "has_cv": bool(cv.primary_cv()), "thresholds": th,
             "ai_enabled": ai.enabled(), "schedule": {"enabled": db.get_setting("schedule_enabled", True),
                                                      "times": db.get_setting("scan_times", [])},
-            "top": top, "fresh": fresh, "posted_7d": len(fresh_all),
+            "top": top, "fresh": fresh, "posted_7d": len(fresh_all), "max_age": window, "in_window": in_window,
+            "baseline": baseline,
         }
 
     # ------------------------------------------------------------------ jobs
@@ -411,6 +417,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
                 "include_uk_remote": db.get_setting("include_uk_remote"), "stale_days": db.get_setting("stale_days"),
                 "discovery_queries": db.get_setting("discovery_queries"), "secrets": config.secret_status(),
                 "function_focus": db.get_setting("function_focus", "front_office"),
+                "max_posting_age_days": db.get_setting("max_posting_age_days", 14),
                 "adapters": sorted(ADAPTERS)}
 
     class SettingsReq(BaseModel):
@@ -422,6 +429,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         stale_days: int | None = Field(default=None, ge=1, le=90)
         discovery_queries: list[str] | None = Field(default=None, max_length=80)
         function_focus: Literal["front_office", "any"] | None = None
+        max_posting_age_days: int | None = Field(default=None, ge=0, le=3650)
 
     @app.put("/api/settings")
     def put_settings(req: SettingsReq):
@@ -438,6 +446,8 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         for k in ("schedule_enabled", "include_uk_remote", "stale_days"):
             if getattr(req, k) is not None:
                 db.set_setting(k, getattr(req, k))
+        if req.max_posting_age_days is not None:
+            db.set_setting("max_posting_age_days", req.max_posting_age_days)
         if req.function_focus is not None:
             db.set_setting("function_focus", req.function_focus)
             scanner.rescore_all()
@@ -488,7 +498,7 @@ def _defaults():
     from .taxonomy import DEFAULT_QUERIES
     for k, v in {"scan_times": ["07:30", "13:30"], "schedule_enabled": True, "locations": ["london"],
                  "include_uk_remote": True, "stale_days": 10, "discovery_queries": DEFAULT_QUERIES,
-                 "function_focus": "front_office"}.items():
+                 "function_focus": "front_office", "max_posting_age_days": 14}.items():
         if db.get_setting(k) is None:
             db.set_setting(k, v)
 

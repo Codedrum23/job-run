@@ -76,6 +76,21 @@ def age_days(posted_at: str | None, today=None) -> int | None:
     return max(0, ((today or date.today()) - d).days)
 
 
+def within_window(posted_at: str | None, first_seen_at: str | None, days: int | None,
+                  baseline: str | None = None) -> bool:
+    """Visibility window on posting age (days falsy/0 = no limit).
+    Undated listings count only if Axiom saw them appear after its first-ever scan (`baseline` date) —
+    anything already present on day one may be arbitrarily old, so it is treated as outside the window."""
+    if not days:
+        return True
+    a = age_days(posted_at)
+    if a is None:
+        if not first_seen_at or (baseline and str(first_seen_at)[:10] <= str(baseline)[:10]):
+            return False
+        a = age_days(first_seen_at)
+    return a is not None and a <= int(days)
+
+
 def freshness_penalty(age: int | None) -> int:
     """Priority = fit score − penalty. Fit stays a pure suitability measure; this only orders the to-do list.
     Older postings are more likely evergreen talent pools or near-filled."""

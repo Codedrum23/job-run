@@ -364,3 +364,15 @@ def test_scoring_upgrade_rescores_once(monkeypatch):
     db.set_setting("scoring_version", -1)
     assert scanner.ensure_current_scoring() == 7
     assert scanner.ensure_current_scoring() == 0 and len(calls) == 1
+
+
+def test_posting_window():
+    from datetime import date, timedelta
+    iso = lambda d: (date.today() - timedelta(days=d)).isoformat()  # noqa: E731
+    w = matching.within_window
+    assert w(iso(3), None, 14) and w(iso(14), None, 14)
+    assert not w(iso(15), None, 14) and not w(iso(200), iso(1), 14)   # posting date wins over discovery date
+    assert w(None, iso(2), 14) and not w(None, iso(30), 14)            # undated: falls back to first seen
+    assert not w(None, iso(2), 14, baseline=iso(2))                    # undated & present at first scan: may be old
+    assert w(None, iso(1), 14, baseline=iso(5))                        # undated but appeared after we started watching
+    assert w(iso(400), None, 0)                                        # 0 = no limit

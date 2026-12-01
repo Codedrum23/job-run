@@ -90,7 +90,7 @@ const _origH = h;
 // ---------- state -----------------------------------------------------------
 const S = {
   view: "command", jobs: [], filtered: [], sel: -1, sort: { k: "score", d: -1 },
-  f: { q: "", min: Number(localGet("minScore", 40)), label: "", action: "", status: "active", newOnly: false, adjOnly: false, hideCur: true, dismissed: false, front: localGet("frontOnly", true), side: "", posted: localGet("postedWithin", "") },
+  f: { q: "", min: Number(localGet("minScore", 40)), label: "", action: "", status: "active", newOnly: false, adjOnly: false, hideCur: true, dismissed: false, front: localGet("frontOnly", true), side: "", posted: localGet("postedWindow", null) },
   overview: null, panelJob: null,
 };
 function localGet(k, d) { try { const v = localStorage.getItem("axiom." + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
@@ -158,7 +158,7 @@ VIEWS.command = guard(async () => {
         kpi("Posted this week", o.posted_7d, `fit ≥ ${o.thresholds.stretch} · ${o.new_today} discovered today`, o.posted_7d ? "hot" : "", "radar:posted7"),
         kpi("High alignment", o.high_alignment, `score ≥ ${o.thresholds.strong}`, o.high_alignment ? "hot" : "", "radar:strong"),
         kpi("Credible+", o.credible, `score ≥ ${o.thresholds.credible}`, "", "radar:credible"),
-        kpi("Active vacancies", o.active, "London, all scores", "", "radar:all"),
+        kpi(o.max_age ? `Live ≤ ${o.max_age} days` : "Active vacancies", o.max_age ? o.in_window : o.active, o.max_age ? `of ${o.active} active · all scores` : "London, all scores", "", "radar:all"),
         kpi("Awaiting approval", o.awaiting_approval, `${o.approved} approved, unsent`, o.awaiting_approval ? "hot" : "", "approval"),
         kpi("Submitted", o.submitted, "verified/confirmed", "", "pipeline"),
         kpi("Interviews", o.interviews, `${o.offers} offer(s)`, o.interviews ? "hot" : "", "pipeline"),
@@ -211,6 +211,8 @@ const COLS = [
 const FN = { front: "Front office", front_adjacent: "FO-adjacent", middle: "Middle office", back: "Back office", unclear: "—" };
 const SIDES = ["Buy-side", "Sell-side", "Lender", "Prop trading", "Agency", "Fintech", "Data / tech", "Other"];
 VIEWS.radar = guard(async () => {
+  if (!S.overview) S.overview = await api("/api/overview");
+  if (S.f.posted == null) { const st = await api("/api/settings"); S.f.posted = st.max_posting_age_days ? String(st.max_posting_age_days) : ""; }
   if (!S.jobs.length || S._jobsStatus !== S.f.status || S._jobsDis !== S.f.dismissed) {
     S.jobs = await api(`/api/jobs?status=${S.f.status}&include_dismissed=${S.f.dismissed}`);
     S._jobsStatus = S.f.status; S._jobsDis = S.f.dismissed;
@@ -227,7 +229,7 @@ VIEWS.radar = guard(async () => {
       sel(f.action, [["", "All actions"], ["Apply now", "Apply now"], ["Apply — tailor", "Apply — tailor"], ["Stretch — review", "Stretch"], ["Skip", "Skip"], ["Too senior — skip", "Too senior"]], v => { f.action = v; renderTable(); }),
       sel(f.status, [["active", "Active"], ["stale", "Stale"], ["closed", "Closed"], ["all", "All statuses"]], v => { f.status = v; VIEWS.radar(); }),
       sel(f.side, [["", "All sides"], ...SIDES.map(x => [x, x])], v => { f.side = v; renderTable(); }),
-      sel(f.posted, [["", "Posted: any time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]], v => { f.posted = v; localSet("postedWithin", v); renderTable(); }),
+      sel(f.posted, (() => { const o = [["", "Posted: any time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]]; if (f.posted && !o.some(x => x[0] === f.posted)) o.push([f.posted, `Last ${f.posted} days`]); return o; })(), v => { f.posted = v; localSet("postedWindow", v); renderTable(); }),
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: f.front, onchange: e => { f.front = e.target.checked; localSet("frontOnly", f.front); renderTable(); } }), "Front office only"),
       chk("newOnly", "New today"), chk("adjOnly", "Adjacent only"), chk("hideCur", "Hide current employer"), chk("dismissed", "Show dismissed"),
       h("span", { class: "count", id: "count" })),
@@ -247,7 +249,11 @@ function renderTable() {
     if (f.adjOnly && !j.adjacent) return false;
     if (f.front && !["front", "front_adjacent"].includes(j.function)) return false;
     if (f.side && j.side !== f.side) return false;
-    if (f.posted) { const n = ageDays(j.posted_at); if (n == null || n > Number(f.posted)) return false; }
+    if (f.posted) {
+      let n = ageDays(j.posted_at);
+      if (n == null) { const base = (S.overview?.baseline || "").slice(0, 10); if (!j.first_seen_at || (base && j.first_seen_at.slice(0, 10) <= base)) return false; n = ageDays(j.first_seen_at); }
+      if (n == null || n > Number(f.posted)) return false;
+    }
     if (f.hideCur && j.recommended_action === "Current employer") return false;
     if (terms.length) { const hay = `${j.employer} ${j.title} ${j.division || ""} ${j.asset_class || ""} ${j.location || ""} ${j.seniority || ""}`.toLowerCase(); if (!terms.every(w => hay.includes(w))) return false; }
     return true;
@@ -561,6 +567,7 @@ VIEWS.settings = guard(async () => {
   const ukr = h("input", { type: "checkbox", checked: s.include_uk_remote });
   const stale = h("input", { type: "number", value: s.stale_days, style: "width:64px" });
   const qs = h("textarea", { rows: 8 }, (s.discovery_queries || []).join("\n"));
+  const maxAge = h("input", { type: "number", min: 0, max: 3650, value: s.max_posting_age_days ?? 14, style: "width:80px" });
   const focus = h("select", null, [["front_office", "Front office only — cap middle/back-office roles"], ["any", "Any function"]].map(([v, l]) => h("option", { value: v, selected: s.function_focus === v ? true : null }, l)));
   const secret = (name, label, on) => { const i = h("input", { type: "password", placeholder: on ? "•••••• configured" : "not set", autocomplete: "off" });
     return h("tr", null, h("td", { class: "muted" }, label), h("td", null, h("div", { class: "row" }, i, h("button", { class: "btn", onclick: guard(async () => { await api("/api/secrets", { method: "PUT", body: { name, value: i.value.trim() } }); toast(i.value ? "Saved to data/.env" : "Cleared"); VIEWS.settings(); }) }, i.value === "" && on ? "Save / clear" : "Save"))), h("td", null, h("span", { class: "pill " + (on ? "ok" : "warn") }, on ? "Set" : "Not set"))); };
@@ -569,6 +576,9 @@ VIEWS.settings = guard(async () => {
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Compatibility thresholds"),
         h("div", { class: "row" }, ...Object.entries(th).flatMap(([k, el]) => [h("span", { class: "muted" }, k[0].toUpperCase() + k.slice(1)), el]),
           h("button", { class: "btn", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { thresholds: Object.fromEntries(Object.entries(th).map(([k, el]) => [k, Number(el.value)])) } }); toast("Thresholds saved — all vacancies re-scored"); }) }, "Save"))),
+      h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Posting age", h("span", { class: "sub" }, "hide roles posted longer ago than this · 0 = no limit")),
+        h("div", { class: "row" }, h("span", { class: "muted" }, "Show roles posted within"), maxAge, h("span", { class: "muted" }, "days"),
+          h("button", { class: "btn", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { max_posting_age_days: Number(maxAge.value) || 0 } }); localSet("postedWindow", null); S.f.posted = null; toast("Posting window saved"); }) }, "Save"))),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Role focus", h("span", { class: "sub" }, "buy-side & IB structuring, front office")),
         h("div", { class: "row" }, focus, h("button", { class: "btn", onclick: guard(async () => { await api("/api/settings", { method: "PUT", body: { function_focus: focus.value } }); toast("Focus saved — vacancies re-scored"); }) }, "Save"))),
       h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Scheduled scanning", h("span", { class: "sub" }, "local time · runs while Axiom is open")),

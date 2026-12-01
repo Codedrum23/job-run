@@ -27,6 +27,7 @@ _Last updated: 2026-11-30_
 - [x] Radar: Side + Function columns, Side filter, Front-office-only toggle (default on)
 - [x] Aggregator keyword queries re-pointed to front-office buy-side & structuring titles
 - [x] Experience gate: 5y+ asks and VP+ titles capped as out of reach; years parser ignores employer-history phrases
+- [x] Posting window: roles older than 14 days (configurable) hidden across Radar & Command Centre; strict handling of undated listings
 - [x] Seniority fix: 'Too senior — skip' action; years parser covers word numbers / 'N years in' / ranges; unstated 'Senior'/'Manager' titles capped; auto re-score on upgrade & after scans
 - [x] Posting date: Posted column + filter + sort, freshness-adjusted priority on Command Centre, 'Posted this week', 90d+ stale warning
 - [x] Command Centre tables fixed-layout (no overlap at 1280–1680px or mobile); long multi-city locations condensed
@@ -55,7 +56,7 @@ _Last updated: 2026-11-30_
 - Axiom OS integration, relationship intelligence
 
 ## Tested
-- 20 automated tests (`tests/test_core.py`): upload validation, CV parsing/provenance, scoring ranks & caps,
+- 21 automated tests (`tests/test_core.py`): upload validation, CV parsing/provenance, scoring ranks & caps,
   current-employer exclusion, adapter HTML→text, dedup + direct-URL priority + close logic, same-board distinctness,
   failure recording + zero-result guard, full approval/void/submit flow, scheduler once-per-slot, password hashing,
   AI delimiter sanitiser, backup/restore round-trip, HTTP security (CSRF, Origin, Host, path traversal, upload, auth).

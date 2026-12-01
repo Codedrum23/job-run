@@ -97,6 +97,11 @@ and automatically after an upgrade that changes the rules, so labels never go st
 "Adjacent" flags credible roles outside your core domain — the discovery engine for roles you hadn't considered.
 **Score = relative suitability indicator, not offer probability.**
 
+**Posting window (default 14 days).** Roles posted longer ago than *Settings › Posting age* are hidden everywhere:
+Radar (default filter, override per view with "Any time"), Top opportunities, Posted this week and the headline counts.
+Nothing is deleted — widen the window anytime (0 = no limit). Undated listings count only if Axiom saw them appear
+after its first scan; anything undated that was already there on day one is treated as old.
+
 **Posting date.** The fit score never uses posting age — it measures suitability only. Freshness is layered on top:
 Radar has a colour-coded *Posted* column (green ≤7d · neutral ≤30d · amber ≤90d · grey older), a *Posted within*
 filter and date sort; the Command Centre ranks *Top opportunities* by **priority = fit − freshness penalty**
