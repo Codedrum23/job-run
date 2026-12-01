@@ -67,6 +67,11 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         return r
 
     # ------------------------------------------------------------------ overview
+    @app.get("/api/version")
+    def version():
+        from . import __version__
+        return {"version": __version__, "scoring": matching.SCORING_VERSION}
+
     @app.get("/api/overview")
     def overview():
         today = datetime.now(timezone.utc).date().isoformat()

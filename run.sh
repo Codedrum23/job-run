@@ -8,5 +8,10 @@ if [ ! -d .venv ]; then
   "$PY" -m venv .venv
   .venv/bin/pip install --quiet --upgrade pip
   .venv/bin/pip install --quiet -r requirements.txt
+  touch .venv/.deps-ok
+fi
+# Re-sync dependencies after a git pull that changed requirements.txt
+if [ requirements.txt -nt .venv/.deps-ok ]; then
+  .venv/bin/pip install --quiet -r requirements.txt && touch .venv/.deps-ok
 fi
 exec .venv/bin/python -m axiom "${@:-serve}"

@@ -4,6 +4,8 @@
    Governed by DESIGN_SYSTEM.md. External text is ALWAYS rendered via text nodes.
    ============================================================================= */
 
+const CLIENT_VERSION = "2026.12.02";   // must equal axiom.__version__ (server)
+
 // ---------------------------------------------------------------- primitives
 const $ = (s, r = document) => r.querySelector(s);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -50,6 +52,15 @@ async function api(path, opts = {}) {
 }
 function toast(msg, err) { const t = h("div", { class: "toast" + (err ? " err" : "") }, msg); document.body.append(t); setTimeout(() => t.remove(), err ? 6000 : 2400); }
 const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { if (e.message !== "auth") toast(e.message, true); } };
+// View-level guard: a failed screen shows the error in the workspace instead of hanging on LOADING.
+const vguard = fn => async (...a) => {
+  try { return await fn(...a); } catch (e) {
+    if (e.message === "auth") return;
+    const stale = /not found|404/i.test(e.message);
+    fill($("#ws"), h("div", { class: "note neg" }, h("b", null, `${S.view.toUpperCase()} FAILED  `), e.message,
+      stale ? h("div", null, "The Axiom server is older than this screen. Restart it: Ctrl+C in its terminal, then ./run.sh  (or: ./run.sh restart)") : null));
+  }
+};
 const lget = (k, d) => { try { const v = localStorage.getItem("axiom." + k); return v == null ? d : JSON.parse(v); } catch { return d; } };
 const lset = (k, v) => { try { localStorage.setItem("axiom." + k, JSON.stringify(v)); } catch {} };
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -220,7 +231,7 @@ const mount = (...n) => fill($("#ws"), ...n);
 const go = v => { location.hash = v; };
 
 // ---------------------------------------------------------------- HOME — Command Centre
-VIEWS.home = guard(async () => {
+VIEWS.home = vguard(async () => {
   const [o, a] = await Promise.all([api("/api/overview"), S.analytics ? Promise.resolve(S.analytics) : api("/api/analytics")]);
   S.overview = o; S.analytics = a;
   const scans = a.scans || [];
@@ -314,7 +325,7 @@ function shortLoc(loc) {
 }
 const SIDES = ["Buy-side", "Sell-side", "Lender", "Prop trading", "Agency", "Fintech", "Data / tech", "Other"];
 
-VIEWS.jobs = guard(async () => {
+VIEWS.jobs = vguard(async () => {
   if (S.arg) { S.f.q = S.arg.toLowerCase(); saveFilters(); }
   await loadJobs();
   const f = S.f;
@@ -511,7 +522,7 @@ const openApp = guard(async id => {
 });
 
 // ---------------------------------------------------------------- SCAN — Market Scanner
-VIEWS.scan = guard(async () => {
+VIEWS.scan = vguard(async () => {
   const [src, a] = await Promise.all([api("/api/sources"), S.analytics ? Promise.resolve(S.analytics) : api("/api/analytics")]);
   S.analytics = a;
   const auto = src.filter(s => s.kind !== "manual"), manual = src.filter(s => s.kind === "manual" && s.enabled);
@@ -557,7 +568,7 @@ function addSourceForm() {
 
 // ---------------------------------------------------------------- PIPE — Application Pipeline
 const LANES = ["shortlisted", "preparing", "awaiting_approval", "approved", "submitted", "interview", "offer", "rejected", "withdrawn"];
-VIEWS.pipe = guard(async () => {
+VIEWS.pipe = vguard(async () => {
   const [tab, appId] = (S.arg || "board").split("/");
   const apps = await api("/api/applications");
   const tabs = h("div", { class: "tabs" }, [["board", "BOARD"], ["track", "TRACKER"], ["apr", "APPROVAL QUEUE"]].map(([k, l]) => h("a", { href: "#pipe/" + k, class: tab === k ? "on" : null }, l)));
@@ -644,7 +655,7 @@ function guided(pkg, id) {
 }
 
 // ---------------------------------------------------------------- FIRM — Employer Intelligence
-VIEWS.firm = guard(async () => {
+VIEWS.firm = vguard(async () => {
   const firms = await loadFirms(); await loadJobs();
   const st = Object.assign({ q: "", cov: "", rel: false }, lget("firmFilter", {}));
   if (S.arg) st.q = S.arg.toLowerCase();
@@ -694,7 +705,7 @@ VIEWS.net = () => mount(ptitle("NET", "NETWORKING"),
   pnl("Planned scope", "Phase 4 · PROGRESS.md", h("ul", { class: "tl" }, ["Contact registry linked to FIRM records (name, role, firm, source of introduction)", "Outreach log and follow-up reminders surfaced in TODAY", "Referral tracking against PIPE applications", "Manual entry first; no scraping of LinkedIn or other platforms"].map(x => h("li", null, x)))));
 
 // ---------------------------------------------------------------- CV — CV Intelligence
-VIEWS.cv = guard(async () => {
+VIEWS.cv = vguard(async () => {
   const [{ profile: p, cvs }, qa] = await Promise.all([api("/api/profile"), api("/api/qa")]);
   const file = h("input", { type: "file", accept: ".pdf,.docx" });
   const prov = x => { const v = x?.provenance || ""; return h("span", { class: "st " + (v === "verified" ? "st-ok" : v === "inferred" ? "st-review" : "st-warn") }, v.replace("_", " ")); };
@@ -729,7 +740,7 @@ VIEWS.cv = guard(async () => {
 });
 
 // ---------------------------------------------------------------- INT — Interview Preparation
-VIEWS.int = guard(async () => {
+VIEWS.int = vguard(async () => {
   const apps = (await api("/api/applications")).filter(a => ["interview", "offer", "submitted"].includes(a.stage));
   const live = apps.filter(a => a.stage !== "submitted"), wait = apps.filter(a => a.stage === "submitted");
   mount(ptitle("INT", "INTERVIEW PREPARATION · BUILT FROM YOUR VERIFIED CV EVIDENCE AND THE VACANCY ANALYSIS"),
@@ -755,7 +766,7 @@ const openPrep = guard(async a => {
 });
 
 // ---------------------------------------------------------------- RPT — Analytics
-VIEWS.rpt = guard(async () => {
+VIEWS.rpt = vguard(async () => {
   const a = await api("/api/analytics"); S.analytics = a;
   const funnel = ["shortlisted", "awaiting_approval", "approved", "submitted", "interview", "offer"].map(k => ({ label: STAGE_NAME[k].toUpperCase(), n: a.pipeline.find(x => x.label === k)?.n || 0 }));
   const m = (l, v, d, cls) => h("div", { class: "m " + (cls || "") }, h("div", { class: "l" }, l), h("div", { class: "v" }, String(v)), h("div", { class: "d" }, d || ""));
@@ -776,7 +787,7 @@ VIEWS.rpt = guard(async () => {
 });
 
 // ---------------------------------------------------------------- TODAY — outstanding actions
-VIEWS.today = guard(async () => {
+VIEWS.today = vguard(async () => {
   const a = await api("/api/analytics"); S.analytics = a;
   const groups = ["APPROVE", "SUBMIT", "INTERVIEW", "FOLLOW-UP", "REVIEW", "SOURCE", "SWEEP"];
   mount(ptitle("TODAY", `${a.actions.length} OUTSTANDING ACTIONS · ${new Date().toLocaleDateString("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" }).toUpperCase()}`),
@@ -785,7 +796,7 @@ VIEWS.today = guard(async () => {
 });
 
 // ---------------------------------------------------------------- SYS — settings
-VIEWS.sys = guard(async () => {
+VIEWS.sys = vguard(async () => {
   const [s, backups, audit] = await Promise.all([api("/api/settings"), api("/api/backups"), api("/api/audit")]);
   const num = (v, w = 56, min = 0, max = 100) => h("input", { type: "number", min, max, value: v, style: `width:${w}px` });
   const th = Object.fromEntries(["exceptional", "strong", "credible", "stretch"].map(k => [k, num(s.thresholds[k])]));
@@ -937,6 +948,16 @@ document.addEventListener("keydown", e => {
 $("#alerts").addEventListener("click", () => go("today"));
 $("#helpx").addEventListener("click", () => $("#help").classList.remove("open"));
 $("#help").addEventListener("click", e => { if (e.target.id === "help") e.target.classList.remove("open"); });
+async function versionCheck() {
+  let v = null;
+  try { v = (await api("/api/version")).version; } catch { v = null; }
+  if (v === CLIENT_VERSION) return true;
+  const msg = v ? `server ${v} ≠ interface ${CLIENT_VERSION}` : "server predates this interface";
+  document.body.prepend(h("div", { class: "stale" }, h("b", null, "SERVER OUT OF DATE  "), msg,
+    " — restart Axiom: Ctrl+C in its terminal, then ./run.sh  (or ./run.sh restart). If you just ran git pull, this is expected."));
+  return false;
+}
+versionCheck();
 wireCommand(); wireSearch(); tick(); setInterval(tick, 1000);
 refreshShell(); setInterval(refreshShell, 60000);
 render();

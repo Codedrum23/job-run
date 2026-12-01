@@ -262,6 +262,7 @@ ul.tl{margin:0;padding-left:14px;font:12px/1.45 var(--sans)}ul.tl li{margin:1px 
 .loading::after{content:"_";animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 
+.stale{position:fixed;top:0;left:0;right:0;z-index:100;background:var(--neg);color:#000;font:600 12px/26px var(--mono);padding:0 12px;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* login */
 .login{display:flex;align-items:center;justify-content:center;height:100vh}
 .loginbox{display:flex;flex-direction:column;gap:8px;width:300px;padding:16px;border:1px solid var(--acc);background:var(--bg-2)}
