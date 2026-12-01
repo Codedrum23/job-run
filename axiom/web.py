@@ -73,6 +73,17 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
         one = lambda sql, p=(): (db.q1(sql, p) or {}).get("n", 0)  # noqa: E731
         last = db.q1("SELECT * FROM scan_runs WHERE status!='running' ORDER BY id DESC LIMIT 1")
         last_ok = db.q1("SELECT finished_at FROM scan_runs WHERE status IN ('ok','partial') ORDER BY id DESC LIMIT 1")
+        cand = db.q("SELECT id,employer,title,score,score_label,recommended_action,first_seen_at,posted_at,"
+                    "json_extract(score_detail,'$.side') side, json_extract(score_detail,'$.function') function FROM jobs "
+                    "WHERE status='active' AND dismissed=0 AND recommended_action!='Current employer' AND score>=?", (th["stretch"],))
+        if db.get_setting("function_focus", "front_office") == "front_office":
+            cand = [j for j in cand if j["function"] in ("front", "front_adjacent")]
+        for j in cand:
+            j["age_days"] = matching.age_days(j["posted_at"])
+            j["priority"] = matching.priority(j["score"], j["posted_at"])
+        top = sorted(cand, key=lambda j: (-j["priority"], -j["score"]))[:12]
+        fresh_all = [j for j in cand if j["age_days"] is not None and j["age_days"] <= 7]
+        fresh = sorted(fresh_all, key=lambda j: -j["score"])[:10]
         return {
             "new_today": one("SELECT count(*) n FROM jobs WHERE first_seen_at>=? AND status='active' AND dismissed=0", (today,)),
             "new_today_relevant": one("SELECT count(*) n FROM jobs WHERE first_seen_at>=? AND status='active' AND score>=? AND dismissed=0", (today, th["stretch"])),
@@ -93,9 +104,7 @@ def create_app(host: str = "127.0.0.1", port: int = 8765) -> FastAPI:
             "scan_state": scanner.state(), "has_cv": bool(cv.primary_cv()), "thresholds": th,
             "ai_enabled": ai.enabled(), "schedule": {"enabled": db.get_setting("schedule_enabled", True),
                                                      "times": db.get_setting("scan_times", [])},
-            "top": db.q("SELECT id,employer,title,score,score_label,recommended_action,first_seen_at,"
-                        "json_extract(score_detail,'$.side') side, json_extract(score_detail,'$.function') function FROM jobs "
-                        "WHERE status='active' AND dismissed=0 AND recommended_action!='Current employer' ORDER BY score DESC LIMIT 12"),
+            "top": top, "fresh": fresh, "posted_7d": len(fresh_all),
         }
 
     # ------------------------------------------------------------------ jobs

@@ -50,6 +50,30 @@ YEARS_OK_GAP = 1.5       # e.g. 1.7y candidate: asks of up to ~3y are fine
 YEARS_STRETCH_GAP = 2.5  # asks of ~4y: stretch (capped 60); beyond: out of reach (capped 35, Skip)
 
 
+def age_days(posted_at: str | None, today=None) -> int | None:
+    """Days since the employer published the vacancy (None if the source didn't say)."""
+    if not posted_at:
+        return None
+    from datetime import date
+    try:
+        d = date.fromisoformat(str(posted_at)[:10])
+    except ValueError:
+        return None
+    return max(0, ((today or date.today()) - d).days)
+
+
+def freshness_penalty(age: int | None) -> int:
+    """Priority = fit score − penalty. Fit stays a pure suitability measure; this only orders the to-do list.
+    Older postings are more likely evergreen talent pools or near-filled."""
+    if age is None:
+        return 5
+    return 0 if age <= 14 else 3 if age <= 30 else 7 if age <= 60 else 12 if age <= 90 else 20
+
+
+def priority(score: int | None, posted_at: str | None) -> int:
+    return (score or 0) - freshness_penalty(age_days(posted_at))
+
+
 def thresholds() -> dict:
     return {**DEFAULT_THRESHOLDS, **(db.get_setting("thresholds", {}) or {})}
 

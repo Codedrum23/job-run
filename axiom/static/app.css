@@ -221,3 +221,13 @@ header{min-width:0;overflow-x:auto;overflow-y:hidden}
 :root[data-theme=dark] .panel{background:rgba(30,31,38,.97)}
 .panel .ph{background:transparent}
 .t td .row{flex-wrap:nowrap}
+/* fixed-layout tables (Command Centre) — never overflow their column */
+table.t.fixed{table-layout:fixed;width:100%}
+.t.fixed td{max-width:none}
+.cols>div{min-width:0}
+/* posting age */
+.age{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.age-0{color:var(--pos)}.age-1{color:var(--fg2)}.age-2{color:var(--warn)}.age-3,.age-u{color:var(--fg3)}
+.t th{background:color-mix(in srgb,var(--bg) 70%,white 30%)}
+:root[data-theme=dark] .t th{background:#1c1d23}
+.score{min-width:0}

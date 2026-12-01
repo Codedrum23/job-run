@@ -55,6 +55,20 @@ const ago = s => {
   if (d < 86400) return Math.floor(d / 3600) + "h ago"; return Math.floor(d / 86400) + "d ago";
 };
 const todayISO = () => new Date().toISOString().slice(0, 10);
+function ageDays(iso) { if (!iso) return null; const d = Date.parse(String(iso).slice(0, 10) + "T00:00:00Z"); return isNaN(d) ? null : Math.max(0, Math.floor((Date.now() - d) / 86400000)); }
+function ageText(n) { return n == null ? "—" : n === 0 ? "Today" : n < 14 ? n + "d" : n < 60 ? Math.floor(n / 7) + "w" : n < 365 ? Math.floor(n / 30) + "mo" : Math.floor(n / 365) + "y+"; }
+function shortLoc(loc) {
+  const parts = [...new Set(String(loc || "").split(/\s*[|;]\s*|,\s*(?=[A-Z])/).map(x => x.trim()).filter(Boolean))];
+  if (parts.length <= 3) return parts.join(", ") || "—";
+  const ldn = parts.find(x => /london/i.test(x)) || parts[0];
+  return `${ldn} +${parts.length - 1} other locations`;
+}
+function postedCell(j) {
+  const n = ageDays(j.posted_at);
+  if (n == null) return h("span", { class: "age age-u", title: "Publication date not provided by source — first seen " + fmtDate(j.first_seen_at) }, "seen " + ageText(ageDays(j.first_seen_at)));
+  const c = n <= 7 ? 0 : n <= 30 ? 1 : n <= 90 ? 2 : 3;
+  return h("span", { class: "age age-" + c, title: "Posted " + j.posted_at.slice(0, 10) }, ageText(n));
+}
 function scoreCell(score, label) {
   return h("span", { class: "score s-" + (label || "Low") }, h("span", { class: "bar" }, h("i", { style: `width:${Math.max(0, Math.min(100, score || 0))}%` })), String(score ?? "—"));
 }
@@ -76,7 +90,7 @@ const _origH = h;
 // ---------- state -----------------------------------------------------------
 const S = {
   view: "command", jobs: [], filtered: [], sel: -1, sort: { k: "score", d: -1 },
-  f: { q: "", min: Number(localGet("minScore", 40)), label: "", action: "", status: "active", newOnly: false, adjOnly: false, hideCur: true, dismissed: false, front: localGet("frontOnly", true), side: "" },
+  f: { q: "", min: Number(localGet("minScore", 40)), label: "", action: "", status: "active", newOnly: false, adjOnly: false, hideCur: true, dismissed: false, front: localGet("frontOnly", true), side: "", posted: localGet("postedWithin", "") },
   overview: null, panelJob: null,
 };
 function localGet(k, d) { try { const v = localStorage.getItem("axiom." + k); return v == null ? d : JSON.parse(v); } catch { return d; } }
@@ -141,7 +155,7 @@ VIEWS.command = guard(async () => {
     ...notices,
     h("div", { class: "sec" },
       h("div", { class: "kpis" },
-        kpi("New today", o.new_today, `${o.new_today_relevant} ≥ stretch`, o.new_today_relevant ? "hot" : "", "radar:new"),
+        kpi("Posted this week", o.posted_7d, `fit ≥ ${o.thresholds.stretch} · ${o.new_today} discovered today`, o.posted_7d ? "hot" : "", "radar:posted7"),
         kpi("High alignment", o.high_alignment, `score ≥ ${o.thresholds.strong}`, o.high_alignment ? "hot" : "", "radar:strong"),
         kpi("Credible+", o.credible, `score ≥ ${o.thresholds.credible}`, "", "radar:credible"),
         kpi("Active vacancies", o.active, "London, all scores", "", "radar:all"),
@@ -154,12 +168,13 @@ VIEWS.command = guard(async () => {
       )),
     h("div", { class: "cols" },
       h("div", { class: "sec" },
-        h("div", { class: "sec-h" }, "Top opportunities", h("span", { class: "sub" }, "active · highest compatibility")),
-        o.top.length ? h("table", { class: "t" },
-          h("thead", null, h("tr", null, h("th", null, "Score"), h("th", null, "Employer"), h("th", null, "Position"), h("th", null, "Side"), h("th", null, "Action"))),
+        h("div", { class: "sec-h" }, "Top opportunities", h("span", { class: "sub" }, "fit, adjusted for posting age · fresher roles rank higher")),
+        o.top.length ? h("table", { class: "t fixed" },
+          h("colgroup", null, h("col", { style: "width:100px" }), h("col", { style: "width:27%" }), h("col"), h("col", { style: "width:64px" }), h("col", { style: "width:112px" })),
+          h("thead", null, h("tr", null, h("th", null, "Fit"), h("th", null, "Employer"), h("th", null, "Position"), h("th", null, "Posted"), h("th", null, "Action"))),
           h("tbody", null, o.top.map(j => h("tr", { onclick: () => openJob(j.id) },
-            h("td", null, scoreCell(j.score, j.score_label)), h("td", { class: "emp" }, j.employer), h("td", null, j.title),
-            h("td", { class: "muted" }, j.side || "—"), h("td", { class: actCls(j.recommended_action) }, j.recommended_action)))))
+            h("td", null, scoreCell(j.score, j.score_label)), h("td", { class: "emp", title: j.employer }, j.employer), h("td", { title: j.title }, j.title),
+            h("td", null, postedCell(j)), h("td", { class: actCls(j.recommended_action) }, j.recommended_action)))))
           : h("div", { class: "empty" }, "No vacancies yet — run a scan.")),
       h("div", { class: "sec" },
         h("div", { class: "sec-h" }, "Daily summary", h("span", { class: "sub" }, o.last_scan ? `run #${o.last_scan.id} · ${o.last_scan.trigger} · ${ago(o.last_scan.finished_at)}` : "")),
@@ -169,9 +184,12 @@ VIEWS.command = guard(async () => {
             h("dt", null, "Updated"), h("dd", { class: "num" }, String(sum.updated)),
             h("dt", null, "Closed"), h("dd", { class: "num" }, String(sum.closed)),
             h("dt", null, "Sources OK / failed"), h("dd", { class: "num" }, `${sum.ok} / `, h("span", { class: sum.failed ? "neg" : "" }, String(sum.failed)))),
-          sum.top_new?.length ? h("div", { class: "sec-h", style: "margin-top:10px" }, "Best new this scan") : null,
-          sum.top_new?.length ? h("table", { class: "t" }, h("tbody", null, sum.top_new.map(j => h("tr", { onclick: () => openJob(j.id) },
-            h("td", null, scoreCell(j.score, j.score_label)), h("td", { class: "emp" }, j.employer), h("td", null, j.title))))) : null)
+          h("div", { class: "sec-h", style: "margin-top:14px" }, "Posted this week", h("span", { class: "sub" }, "freshest relevant roles")),
+          o.fresh?.length ? h("table", { class: "t fixed" },
+            h("colgroup", null, h("col", { style: "width:100px" }), h("col", { style: "width:32%" }), h("col"), h("col", { style: "width:64px" })),
+            h("tbody", null, o.fresh.map(j => h("tr", { onclick: () => openJob(j.id) },
+              h("td", null, scoreCell(j.score, j.score_label)), h("td", { class: "emp", title: j.employer }, j.employer), h("td", { title: j.title }, j.title), h("td", null, postedCell(j))))))
+            : h("div", { class: "empty" }, "Nothing relevant posted in the last 7 days."))
           : h("div", { class: "empty" }, "Summary appears after the first scan."))),
   );
 });
@@ -179,6 +197,7 @@ function setRadarPreset(p) {
   const th = S.overview?.thresholds || { strong: 75, credible: 60, stretch: 40 };
   Object.assign(S.f, { newOnly: false, label: "", status: "active", q: "" });
   if (p === "new") { S.f.newOnly = true; S.f.min = 0; }
+  if (p === "posted7") { S.f.posted = "7"; S.f.min = th.stretch; }
   if (p === "strong") S.f.min = th.strong;
   if (p === "credible") S.f.min = th.credible;
   if (p === "all") S.f.min = 0;
@@ -187,7 +206,7 @@ function setRadarPreset(p) {
 // ---------- OPPORTUNITY RADAR -----------------------------------------------
 const COLS = [
   ["score", "Fit"], ["employer", "Employer"], ["title", "Position"], ["side", "Side"], ["function", "Function"], ["location", "Location"],
-  ["first_seen_at", "Discovered"], ["stage", "Application"], ["recommended_action", "Action"], ["apply_url", ""],
+  ["posted_at", "Posted"], ["stage", "Application"], ["recommended_action", "Action"], ["apply_url", ""],
 ];
 const FN = { front: "Front office", front_adjacent: "FO-adjacent", middle: "Middle office", back: "Back office", unclear: "—" };
 const SIDES = ["Buy-side", "Sell-side", "Lender", "Prop trading", "Agency", "Fintech", "Data / tech", "Other"];
@@ -208,6 +227,7 @@ VIEWS.radar = guard(async () => {
       sel(f.action, [["", "All actions"], ["Apply now", "Apply now"], ["Apply — tailor", "Apply — tailor"], ["Stretch — review", "Stretch"], ["Skip", "Skip"]], v => { f.action = v; renderTable(); }),
       sel(f.status, [["active", "Active"], ["stale", "Stale"], ["closed", "Closed"], ["all", "All statuses"]], v => { f.status = v; VIEWS.radar(); }),
       sel(f.side, [["", "All sides"], ...SIDES.map(x => [x, x])], v => { f.side = v; renderTable(); }),
+      sel(f.posted, [["", "Posted: any time"], ["1", "Last 24 hours"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]], v => { f.posted = v; localSet("postedWithin", v); renderTable(); }),
       h("label", { class: "chk" }, h("input", { type: "checkbox", checked: f.front, onchange: e => { f.front = e.target.checked; localSet("frontOnly", f.front); renderTable(); } }), "Front office only"),
       chk("newOnly", "New today"), chk("adjOnly", "Adjacent only"), chk("hideCur", "Hide current employer"), chk("dismissed", "Show dismissed"),
       h("span", { class: "count", id: "count" })),
@@ -227,6 +247,7 @@ function renderTable() {
     if (f.adjOnly && !j.adjacent) return false;
     if (f.front && !["front", "front_adjacent"].includes(j.function)) return false;
     if (f.side && j.side !== f.side) return false;
+    if (f.posted) { const n = ageDays(j.posted_at); if (n == null || n > Number(f.posted)) return false; }
     if (f.hideCur && j.recommended_action === "Current employer") return false;
     if (terms.length) { const hay = `${j.employer} ${j.title} ${j.division || ""} ${j.asset_class || ""} ${j.location || ""} ${j.seniority || ""}`.toLowerCase(); if (!terms.every(w => hay.includes(w))) return false; }
     return true;
@@ -241,7 +262,7 @@ function renderTable() {
     h("td", { class: "muted" }, j.side || "—"),
     h("td", null, h("span", { class: "fo fo-" + (j.function || "unclear") }, FN[j.function] || "—")),
     h("td", { class: "muted", title: j.location || "" }, (j.location || "").split("|")[0].slice(0, 32)),
-    h("td", { class: "num muted" }, fmtDate(j.first_seen_at)),
+    h("td", null, postedCell(j)),
     h("td", null, stagePill(j.stage)),
     h("td", { class: actCls(j.recommended_action) }, j.recommended_action || "—"),
     h("td", { onclick: e => e.stopPropagation() }, ext(j.apply_url, j.apply_is_direct ? "Apply ↗" : "Listing ↗"))));
@@ -265,7 +286,7 @@ const openJob = guard(async id => {
     h("div", { class: "ph" },
       h("button", { class: "btn ghost x", onclick: closePanel, title: "Esc" }, "✕"),
       h("h2", null, j.title),
-      h("div", { class: "meta" }, h("b", null, j.employer), " · ", j.location || "—", " · ", j.status),
+      h("div", { class: "meta" }, h("b", null, j.employer), " · ", shortLoc(j.location), " · ", j.status),
       h("div", { class: "row", style: "margin-top:8px" },
         scoreCell(j.score, j.score_label), h("span", { class: "pill s-" + j.score_label }, j.score_label || ""), d.function ? h("span", { class: "pill " + (d.function === "front" ? "ok" : d.function === "middle" ? "warn" : "") }, d.function_label) : null, d.side ? h("span", { class: "pill" }, d.side) : null,
         h("span", { class: actCls(j.recommended_action) }, j.recommended_action),
@@ -277,6 +298,7 @@ const openJob = guard(async id => {
         h("button", { class: "btn", onclick: () => prepareFor(id) }, "Prepare (p)"),
         h("button", { class: "btn ghost", onclick: guard(async () => { await api(`/api/jobs/${id}/dismiss?undo=${!!j.dismissed}`, { method: "POST" }); toast(j.dismissed ? "Restored" : "Dismissed"); S.jobs = []; closePanel(); if (S.view === "radar") VIEWS.radar(); }) }, j.dismissed ? "Restore" : "Dismiss (x)"))),
     h("div", { class: "pb" },
+      ageDays(j.posted_at) > 90 ? h("div", { class: "notice" }, h("b", null, `Posted ${ageDays(j.posted_at)} days ago. `), "Often an evergreen / talent-pool listing or close to filled — confirm it is live and consider a direct note to the team.") : null,
       h("div", { class: "notice info" }, h("b", null, "Recommendation: "), d.recommendation || "—", h("div", { class: "muted", style: "margin-top:3px" }, "Score is a relative suitability indicator, not a probability of an offer.")),
       h("div", { class: "cols" },
         h("div", { class: "sec" }, h("div", { class: "sec-h" }, "Score build"),
@@ -291,7 +313,7 @@ const openJob = guard(async id => {
             h("dt", null, "Asset class"), h("dd", null, j.asset_class || "—"),
             h("dt", null, "Division"), h("dd", null, j.division || "—"),
             h("dt", null, "Salary"), h("dd", null, j.salary || "Not disclosed"),
-            h("dt", null, "Published"), h("dd", { class: "num" }, j.posted_at || "Not stated by source"),
+            h("dt", null, "Published"), h("dd", { class: "num" }, j.posted_at ? `${j.posted_at.slice(0, 10)} · ${ageDays(j.posted_at) === 0 ? "today" : ageText(ageDays(j.posted_at)) + " ago"}` : "Not stated by source"),
             h("dt", null, "First discovered"), h("dd", { class: "num" }, fmtDate(j.first_seen_at)),
             h("dt", null, "Last verified"), h("dd", { class: "num" }, j.last_verified_at ? ago(j.last_verified_at) : "—"),
             h("dt", null, "Deadline"), h("dd", null, j.deadline || "Not stated")))),

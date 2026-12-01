@@ -327,3 +327,13 @@ def test_experience_hard_caps():
     assert far["score"] <= 35 and far["action"] == "Skip" and "out of reach" in " ".join(g["gap"] for g in far["gaps"])
     assert vp["score"] <= 35
     assert firm["years_required"] is None, "employer-history phrases are not candidate requirements"
+
+
+def test_posting_age_priority():
+    from datetime import date, timedelta
+    iso = lambda d: (date.today() - timedelta(days=d)).isoformat()  # noqa: E731
+    assert matching.age_days(iso(0)) == 0 and matching.age_days(None) is None and matching.age_days("garbage") is None
+    assert matching.priority(80, iso(3)) == 80
+    assert matching.priority(87, iso(150)) == 67          # stale posting drops below a fresh 80
+    assert matching.priority(80, iso(3)) > matching.priority(87, iso(150))
+    assert matching.priority(70, None) == 65              # unknown date: small penalty

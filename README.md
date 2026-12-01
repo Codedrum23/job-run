@@ -93,6 +93,13 @@ Radar minimum of 40. Employer-history phrases ("we have 30 years' experience") a
 "Adjacent" flags credible roles outside your core domain — the discovery engine for roles you hadn't considered.
 **Score = relative suitability indicator, not offer probability.**
 
+**Posting date.** The fit score never uses posting age — it measures suitability only. Freshness is layered on top:
+Radar has a colour-coded *Posted* column (green ≤7d · neutral ≤30d · amber ≤90d · grey older), a *Posted within*
+filter and date sort; the Command Centre ranks *Top opportunities* by **priority = fit − freshness penalty**
+(0 ≤14d · 3 ≤30d · 7 ≤60d · 12 ≤90d · 20 older · 5 if the source gives no date) and lists *Posted this week*.
+Listings older than 90 days get a warning (often evergreen / talent-pool or close to filled). Discovery date is
+tracked separately.
+
 Edit `axiom/taxonomy.py` to tune domains/skills, then `./run.sh rescore`.
 
 ---

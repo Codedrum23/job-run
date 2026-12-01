@@ -27,6 +27,8 @@ _Last updated: 2026-11-30_
 - [x] Radar: Side + Function columns, Side filter, Front-office-only toggle (default on)
 - [x] Aggregator keyword queries re-pointed to front-office buy-side & structuring titles
 - [x] Experience gate: 5y+ asks and VP+ titles capped as out of reach; years parser ignores employer-history phrases
+- [x] Posting date: Posted column + filter + sort, freshness-adjusted priority on Command Centre, 'Posted this week', 90d+ stale warning
+- [x] Command Centre tables fixed-layout (no overlap at 1280–1680px or mobile); long multi-city locations condensed
 - [x] Light minimal liquid-glass UI (frosted surfaces, system type, sentence case), dark glass variant
 - [ ] Workday tenants for large credit managers & banks (KKR, Ares, Carlyle, Barings, Nuveen, Jefferies…) — not discoverable via search; add via Sources once the tenant URL is known
 
@@ -52,7 +54,7 @@ _Last updated: 2026-11-30_
 - Axiom OS integration, relationship intelligence
 
 ## Tested
-- 17 automated tests (`tests/test_core.py`): upload validation, CV parsing/provenance, scoring ranks & caps,
+- 18 automated tests (`tests/test_core.py`): upload validation, CV parsing/provenance, scoring ranks & caps,
   current-employer exclusion, adapter HTML→text, dedup + direct-URL priority + close logic, same-board distinctness,
   failure recording + zero-result guard, full approval/void/submit flow, scheduler once-per-slot, password hashing,
   AI delimiter sanitiser, backup/restore round-trip, HTTP security (CSRF, Origin, Host, path traversal, upload, auth).
